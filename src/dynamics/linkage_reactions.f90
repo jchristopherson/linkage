@@ -1,11 +1,12 @@
 ! Copyright (c) 2022-2026 Jason Christopherson
 ! SPDX-License-Identifier: MIT
 module linkage_reactions
-    !! Recover physical loads from the planar constraint force multipliers.
+    !! Recover physical loads from constraint force multipliers.
     use iso_fortran_env, only : real64
     use, intrinsic :: ieee_arithmetic, only : ieee_is_finite
     use linkage_planar, only : planar_mechanism, planar_revolute_joint
     use linkage_rotation, only : rotate_z
+    use linkage_spatial, only : spatial_mechanism
     implicit none
     private
     public :: joint_reaction
@@ -19,9 +20,54 @@ module linkage_reactions
             !! Moment about the requested point, in force times length.
     end type
 
+    interface recover_joint_reaction
+        module procedure planar_reaction, spatial_reaction
+    end interface
+
 contains
 ! ------------------------------------------------------------------------------
-    function recover_joint_reaction(model, id, q, lambda, on_a, local, &
+    function spatial_reaction(model, id, q, lambda, on_a, local, &
+        about_com) result(load)
+        !! Recover a spatial joint wrench. Invalid inputs or a ground
+        !! mass-center request cause error stop.
+        type(spatial_mechanism), intent(in) :: model
+            !! Initialized spatial equations.
+        integer, intent(in) :: id
+            !! One-based joint index.
+        real(real64), intent(in), dimension(:) :: q
+            !! Seven coordinates per body.
+        real(real64), intent(in), dimension(:) :: lambda
+            !! Force multipliers including norm rows, excluding GGL mu.
+        logical, intent(in), optional :: on_a
+            !! True for side A, default B.
+        logical, intent(in), optional :: local
+            !! Use selected attachment axes instead of world axes.
+        logical, intent(in), optional :: about_com
+            !! Use the mass center rather than the selected attachment.
+        type(joint_reaction) :: load
+            !! Constraint wrench on the chosen side.
+        logical :: first, rotate, shift
+
+        first = .false.
+        rotate = .false.
+        shift = .false.
+        if (present(on_a)) first = on_a
+        if (present(local)) rotate = local
+        if (present(about_com)) shift = about_com
+        call model%joint_load( &
+            id, &
+            q, &
+            lambda, &
+            merge(1, 2, first), &
+            rotate, &
+            shift, &
+            load%force, &
+            load%moment &
+        )
+    end function
+
+! ------------------------------------------------------------------------------
+    function planar_reaction(model, id, q, lambda, on_a, local, &
         about_com) result(load)
         !! Recover a pin load. Invalid indices, vector sizes, nonfinite data
         !! or a ground mass-center request cause error stop.

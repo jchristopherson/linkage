@@ -1,4 +1,6 @@
-# Planar DAE adapter
+# DAE adapters
+
+## Planar dynamics
 
 `configure_planar_dae` connects a `planar_mechanism` to diffeq's
 `ggl_container`. This is a stabilized index-1 formulation for autonomous
@@ -53,11 +55,93 @@ does not accept its AD force callbacks and uses finite differences for the
 augmented Jacobian unless a complete Jacobian is supplied. A variational solver
 and adaptive variational stepping remain future work.
 
+## Spatial dynamics
+
+`configure_spatial_dae` uses the same GGL interface with a state-dependent
+mass matrix. For `B` moving bodies and `C` joint rows, `n = 7 B` and
+`m = C + B`. The state is `[q(n), v(n), lambda(m), mu(m)]`. In `q`, each
+body contributes `[x_cm,y_cm,z_cm,w,x,y,z]`; in `v`, it contributes world
+linear velocity and four quaternion rates. Use unit initial quaternions.
+`quaternion_rate(p, omega)` takes **world** angular velocity and produces
+a rate tangent to the normalized quaternion. `angular_velocity(p, rate)`
+performs the reverse conversion.
+
+This example has a one-kilogram body with identity central inertia and a
+spherical pivot at the origin. The mass center is one metre from the pivot.
+Gravity is 6.4 m/s² downward. The chosen speed and zero spin about the rod
+give steady precession at 2 rad/s. The pivot does not drive the body.
+
+```fortran
+program conical_pendulum
+    use iso_fortran_env, only : real64
+    use linkage
+    use diffeq, only : bdf, ggl_container, ode_callback_error
+    implicit none
+    type(rigid_body) :: body(1)
+    type(mechanism) :: assembly
+    type(spatial_mechanism) :: model
+    type(ggl_container) :: dae
+    type(bdf) :: solver
+    type(ode_callback_error) :: err
+    type(linkage_results) :: history
+    type(joint_reaction) :: support
+    type(quaternion) :: p
+    real(real64), parameter :: z(3) = [0.0d0, 0.0d0, 1.0d0]
+    real(real64) :: center(3), omega(3)
+    real(real64), allocatable, dimension(:) :: state
+    real(real64), allocatable, dimension(:,:) :: pose
+
+    center = [0.6d0, 0.0d0, -0.8d0]
+    p = quaternion([1.0d0, 0.0d0, 0.0d0, 0.0d0])
+    body(1)%frames = [rigid_pose(-center)]
+    call assembly%initialize( &
+        body, &
+        [joint(spherical_joint, 0, 1)], &
+        [rigid_pose()], &
+        -6.4d0*z &
+    )
+    call model%initialize(assembly)
+    call configure_spatial_dae(model, dae)
+    allocate(state(dae%get_state_count()))
+    state = 0.0d0
+    state(1:7) = [center, p%to_array()]
+    omega = 2.0d0*z + 1.6d0*center
+    state(8:10) = [0.0d0, 1.2d0, 0.0d0]
+    state(11:14) = quaternion_rate(p, omega)
+    call dae%initialize_multipliers(0.0d0, state, args=model, err=err)
+    if (err%error_flag /= 0) error stop "multiplier initialization failed"
+    if (.not.dae%validate_initial_conditions(0.0d0, state, 1.0d-10, &
+        args=model)) error stop "inconsistent initial conditions"
+    call solver%set_absolute_tolerance(1.0d-9)
+    call solver%set_relative_tolerance(1.0d-9)
+    call solver%solve(dae, [0.0d0, 0.05d0, 0.1d0], state, &
+        args=model, err=err)
+    if (err%error_flag /= 0) error stop "integration failed"
+    call history%initialize(model, solver%get_ode_results())
+    pose = history%body_position(1)
+    support = history%joint_reaction(1, 1, on_a=.true.)
+    print *, pose(3,1:3)
+    print *, support%force
+end program
+```
+
+At 0.1 s the mass center should be near `(0.58804, 0.11920, -0.80000)` m.
+The initial force **on ground** is `(2.4, 0, -6.4)` N. The horizontal
+component supplies the opposite of the body's centripetal force.
+
+The spatial adapter assembles [all seven joint types](../dynamics/README.md#spatial-equations).
+It requires consistent initial positions and tangent velocities, not just
+correct array sizes. Initializing multipliers does not assemble a mechanism
+or project inconsistent inputs. Use independent constraints: a planar
+four-bar represented with four full spatial hinges has redundant rows.
+Use the planar reduction for that case. General spatial position assembly,
+redundant constraint resolution and prescribed motion are not implemented.
+
 ## Mechanical results
 
-`linkage_results` takes a snapshot of the same planar model and the
+`linkage_results` takes a snapshot of the same planar or spatial model and the
 `ode_results` returned by a successful solve. Add these declarations to
-the example above:
+the planar four-bar example:
 
 ```fortran
 type(linkage_results) :: history
@@ -97,7 +181,15 @@ copied, so the integrator and original arrays may be reused.
 | `kinetic_energy()`, `potential_energy()` | Total kinetic and gravitational energy per sample, with potential zero at the world origin |
 | `constraint_error()` | Columns of maximum absolute position and velocity residuals, in length and length/time |
 
-Only the planar GGL layout is supported. Dimensions and finiteness are
+The table gives the planar motion layout. For spatial results,
+`body_position` has seven columns (world mass center and quaternion);
+`body_velocity` and `body_acceleration` each have six (world linear then
+world angular components). `joint_angle` returns a principal angle in
+`[-pi,pi]` for spatial revolute joints only. Spatial `constraint_error`
+reports unscaled maxima across translation, orientation and norm rows,
+which have different units. Inspect individual rows when scaling matters.
+
+Dimensions and finiteness are
 checked, but the model identity and numerical accuracy cannot be inferred
 from the state vector. Reactions use the stored force multipliers, including
 any interpolation error. Check drift and load convergence under tighter

@@ -63,8 +63,9 @@ offsets and gives **body B's pose in body A**. In matrix notation this is
 | `spherical_joint` | Intrinsic z, y, x rotations | 3 |
 | `planar_joint` | Translation along x, y, rotation about z | 3 |
 
-Angles are in radians. These are local motion maps, not spatial constraint
-solvers. A `planar_joint` permits three relative motions in space; it is
+Angles are in radians. These local motion maps define the allowed motions
+for the [spatial constraint assembler](../dynamics/README.md#spatial-equations).
+A `planar_joint` permits three relative motions in space; it is
 not the same as reducing an entire mechanism to an xy analysis.
 
 `assembly%closure_joints()` returns the joint IDs that close independent
@@ -72,6 +73,13 @@ graph cycles when connections are added in input order. It is empty for a
 serial chain. Floating components are allowed. Neither the number of cycles
 nor `assembly%constraint_count()` determines the rank of the assembled
 constraint Jacobian. The latter counts nominal spatial rows only.
+
+For [3D dynamics](../solvers/README.md#spatial-dynamics), pass the same
+assembly to `type(spatial_mechanism) :: model` with `call model%initialize(assembly)`.
+The spatial model adds one quaternion normalization constraint per body.
+The kinematic poses above describe **body origins**. Use
+`pose%point_position(bodies(i)%center_of_mass)` to obtain the world mass
+center needed in the DAE when the two origins differ.
 
 ## Planar reduction
 

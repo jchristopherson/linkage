@@ -7,9 +7,21 @@ identifies closed loops. Planar revolute mechanisms can be reduced to an
 xy model for configuration solves and diffeq-based dynamics. The
 [results container](src/solvers/README.md#mechanical-results) provides
 motion histories, energy, constraint drift and [joint loads](src/dynamics/README.md).
-Spatial constraint solving and dynamics are not yet implemented.
+The [spatial DAE adapter](src/solvers/README.md#spatial-dynamics) uses
+quaternions and all seven joint types for open or closed mechanisms with
+independent constraints. Both adapters currently model gravity and ideal
+joint reactions.
 
 ## Examples
+
+### Spatial conical pendulum
+
+The [complete Fortran example](src/solvers/README.md#spatial-dynamics)
+uses a spherical joint and a consistent initial angular velocity to produce
+a circular mass-center trajectory in 3D. It shows how to initialize
+quaternion rates, integrate with DIFFEQ's BDF solver, and recover the
+support force. Unlike the prescribed crank motion below, the trajectory
+is a result of the equations of motion.
 
 ### Planar four-bar linkage
 

@@ -11,7 +11,7 @@ if(NOT TARGET linalg::linalg)
 endif()
 
 if(NOT TARGET autodiff::autodiff)
-  find_dependency(autodiff CONFIG)
+  find_dependency(autodiff 1.1 CONFIG)
 endif()
 
 if (NOT TARGET diffeq::diffeq)

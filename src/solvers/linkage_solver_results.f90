@@ -1,12 +1,14 @@
 ! Copyright (c) 2022-2026 Jason Christopherson
 ! SPDX-License-Identifier: MIT
 module linkage_solver_results
-    !! Mechanical histories over the stored output points of a planar GGL
+    !! Mechanical histories over the stored output points of a GGL
     !! solve. A sample index is not an internal integrator step number.
     use iso_fortran_env, only : real64
     use, intrinsic :: ieee_arithmetic, only : ieee_is_finite
     use diffeq_containers, only : ode_results, ode_results_statistics
     use linkage_planar, only : planar_mechanism, planar_revolute_joint
+    use linkage_spatial, only : spatial_mechanism, angular_velocity
+    use linkage_quaternions, only : quaternion
     use linkage_reactions, only : joint_reaction, recover_joint_reaction
     implicit none
     private
@@ -17,9 +19,13 @@ module linkage_solver_results
         !! on demand, not stored as a second copy of the entire trajectory.
         private
         type(planar_mechanism) :: model
+        type(spatial_mechanism), allocatable :: spatial
+        integer :: n = 0, m = 0
         type(ode_results) :: solution
     contains
-        procedure :: initialize
+        procedure, private :: initialize_planar
+        procedure, private :: initialize_spatial
+        generic :: initialize => initialize_planar, initialize_spatial
         procedure :: count => result_count
         procedure :: time
         procedure :: statistics
@@ -38,7 +44,7 @@ module linkage_solver_results
 
 contains
 ! ------------------------------------------------------------------------------
-    subroutine initialize(this, model, solution)
+    subroutine initialize_planar(this, model, solution)
         !! Capture a successful planar solve. Empty, nonfinite or incorrectly
         !! sized results cause error stop. The caller must supply the same
         !! model used for integration; dimensions alone cannot establish this.
@@ -48,20 +54,48 @@ contains
             !! Initialized model with independent constraints.
         type(ode_results), intent(in) :: solution
             !! GGL samples ordered [q, v, lambda, mu], excluding time.
-        integer :: i, n, m
+        this%n = model%coordinate_count()
+        this%m = model%constraint_count()
+        call capture(this, solution)
+        if (allocated(this%spatial)) deallocate(this%spatial)
+        this%model = model
+    end subroutine
 
-        n = model%coordinate_count()
-        m = model%constraint_count()
-        if (m == 0 .or. m > n) error stop "results: invalid planar model"
+! ------------------------------------------------------------------------------
+    subroutine initialize_spatial(this, model, solution)
+        !! Capture a spatial GGL solve. Invalid data cause error stop.
+        class(linkage_results), intent(inout) :: this
+            !! Snapshot to replace.
+        type(spatial_mechanism), intent(in) :: model
+            !! Same spatial equations used for integration.
+        type(ode_results), intent(in) :: solution
+            !! State samples including all norm and joint multipliers.
+
+        this%n = model%coordinate_count()
+        this%m = model%constraint_count()
+        call capture(this, solution)
+        this%model = planar_mechanism()
+        this%spatial = model
+    end subroutine
+
+! ------------------------------------------------------------------------------
+    subroutine capture(this, solution)
+        !! Validate GGL dimensions and sample finiteness before copying.
+        class(linkage_results), intent(inout) :: this
+            !! Snapshot with model dimensions already set.
+        type(ode_results), intent(in) :: solution
+            !! Nonempty GGL solution.
+        integer :: i
+
+        if (this%m == 0 .or. this%m > this%n) error stop "results: model size"
         if (solution%count() == 0) error stop "results: empty solution"
-        if (solution%state_variable_count() /= 2*(n+m)) &
+        if (solution%state_variable_count() /= 2*(this%n+this%m)) &
             error stop "results: incorrect GGL state size"
         do i = 1, solution%count()
             if (.not.ieee_is_finite(solution%solution_point(i)) .or. &
                 .not.all(ieee_is_finite(solution%selected_state(i)))) &
                 error stop "results: nonfinite sample"
         end do
-        this%model = model
         this%solution = solution
     end subroutine
 
@@ -129,9 +163,21 @@ contains
 
         if (sample < 1 .or. sample > this%count()) &
             error stop "results: invalid sample index"
-        n = this%model%coordinate_count()
-        m = this%model%constraint_count()
+        n = this%n
+        m = this%m
         state = this%solution%selected_state(sample)
+        if (allocated(this%spatial)) then
+            load = recover_joint_reaction( &
+                this%spatial, &
+                id, &
+                state(:n), &
+                state(2*n+1:2*n+m), &
+                on_a, &
+                local, &
+                about_com &
+            )
+            return
+        end if
         load = recover_joint_reaction( &
             this%model, &
             id, &
@@ -196,7 +242,8 @@ contains
 ! ------------------------------------------------------------------------------
     function joint_angle(this, id) result(angle)
         !! Relative rotation about A's local z axis. Invalid indices cause
-        !! error stop. Retain full turns in the stored body coordinates.
+        !! error stop. Spatial revolute angles are principal values; only
+        !! planar angles retain full turns. Other spatial joint kinds stop.
         class(linkage_results), intent(in) :: this
             !! Initialized snapshot.
         integer, intent(in) :: id
@@ -205,11 +252,20 @@ contains
             !! Radians per sample including the principal attachment offset.
         type(planar_revolute_joint) :: edge
         real(real64) :: a(3,3), offset(3,3)
+        real(real64), allocatable, dimension(:) :: state
+        integer :: i
 
+        allocate(angle(this%count()))
+        if (allocated(this%spatial)) then
+            do i = 1, this%count()
+                state = this%solution%selected_state(i)
+                angle(i) = this%spatial%joint_angle(id, state(:this%n))
+            end do
+            return
+        end if
         edge = this%model%get_joint(id)
         a = edge%orientation_a%to_matrix()
         offset = matmul(transpose(a), edge%orientation_b%to_matrix())
-        allocate(angle(this%count()))
         angle = 0.0d0
         if (edge%body_b /= 0) angle = this%solution%state(3*edge%body_b)
         if (edge%body_a /= 0) angle = angle - this%solution%state(3*edge%body_a)
@@ -223,7 +279,7 @@ contains
             !! Initialized snapshot.
         integer, intent(in) :: id
             !! One-based moving-body index.
-        if (id < 1 .or. id > this%model%coordinate_count()/3) &
+        if (id < 1 .or. id > this%n/merge(7,3,allocated(this%spatial))) &
             error stop "results: invalid moving body"
     end subroutine
 
@@ -235,13 +291,14 @@ contains
         integer, intent(in) :: id
             !! One-based moving-body index.
         real(real64), allocatable, dimension(:,:) :: q
-            !! Sample rows of [x_cm, y_cm, theta] in world lengths and radians.
-        integer :: j
+            !! Planar [x_cm,y_cm,theta] or spatial [x_cm,y_cm,z_cm,w,x,y,z].
+        integer :: j, width
 
         call check_body(this, id)
-        allocate(q(this%count(),3))
-        do j = 1, 3
-            q(:,j) = this%solution%state(3*(id-1)+j)
+        width = merge(7,3,allocated(this%spatial))
+        allocate(q(this%count(),width))
+        do j = 1, width
+            q(:,j) = this%solution%state(width*(id-1)+j)
         end do
     end function
 
@@ -254,10 +311,22 @@ contains
         integer, intent(in) :: id
             !! One-based moving-body index.
         real(real64), allocatable, dimension(:,:) :: v
-            !! Sample rows of [vx_cm, vy_cm, omega_z] in world axes.
+            !! World linear then angular velocities (3 planar or 6 spatial).
         integer :: j, k
+        real(real64), allocatable, dimension(:) :: state
 
         call check_body(this, id)
+        if (allocated(this%spatial)) then
+            allocate(v(this%count(),6))
+            k = 7*id
+            do j = 1, this%count()
+                state = this%solution%selected_state(j)
+                v(j,1:3) = state(this%n+k-6:this%n+k-4)
+                v(j,4:6) = angular_velocity(quaternion(state(k-3:k)), &
+                    state(this%n+k-3:this%n+k))
+            end do
+            return
+        end if
         k = this%model%coordinate_count() + 3*(id-1)
         allocate(v(this%count(),3))
         do j = 1, 3
@@ -267,19 +336,34 @@ contains
 
 ! ------------------------------------------------------------------------------
     function body_acceleration(this, id) result(acc)
-        !! Solve the planar momentum balance using the stored force
+        !! Solve the momentum balance using the stored force
         !! multipliers. Invalid body indices cause error stop.
         class(linkage_results), intent(in) :: this
             !! Initialized snapshot using the model's gravity load.
         integer, intent(in) :: id
             !! One-based moving-body index.
         real(real64), allocatable, dimension(:,:) :: acc
-            !! Sample rows of [ax_cm, ay_cm, alpha_z] in world axes.
+            !! World linear then angular accelerations (3 planar or 6 spatial).
         real(real64), allocatable, dimension(:) :: mass, force, state
         real(real64), allocatable, dimension(:,:) :: jac
         integer :: i, k, n, m
 
         call check_body(this, id)
+        if (allocated(this%spatial)) then
+            n = this%n
+            m = this%m
+            allocate(acc(this%count(),6))
+            do i = 1, this%count()
+                state = this%solution%selected_state(i)
+                acc(i,:) = this%spatial%acceleration( &
+                    id, &
+                    state(:n), &
+                    state(n+1:2*n), &
+                    state(2*n+1:2*n+m) &
+                )
+            end do
+            return
+        end if
         n = this%model%coordinate_count()
         m = this%model%constraint_count()
         k = 3*id
@@ -295,6 +379,26 @@ contains
     end function
 
 ! ------------------------------------------------------------------------------
+    function spatial_energy(this, kinetic) result(values)
+        !! Select a physical energy history, excluding radial inertia.
+        class(linkage_results), intent(in) :: this
+            !! Initialized spatial snapshot.
+        logical, intent(in) :: kinetic
+            !! Select kinetic rather than potential energy.
+        real(real64), allocatable, dimension(:) :: values, state
+        real(real64) :: t, u
+        integer :: i, n
+
+        n = this%n
+        allocate(values(this%count()))
+        do i = 1, this%count()
+            state = this%solution%selected_state(i)
+            call this%spatial%energy(state(:n), state(n+1:2*n), t, u)
+            values(i) = merge(t, u, kinetic)
+        end do
+    end function
+
+! ------------------------------------------------------------------------------
     function kinetic_energy(this) result(energy)
         !! Total translational and rotational energy. Uninitialized results
         !! cause error stop.
@@ -305,6 +409,10 @@ contains
         real(real64), allocatable, dimension(:) :: mass
         integer :: j, n
 
+        if (allocated(this%spatial)) then
+            energy = spatial_energy(this, .true.)
+            return
+        end if
         mass = this%model%mass_diagonal()
         n = size(mass)
         allocate(energy(this%count()))
@@ -325,6 +433,10 @@ contains
         real(real64), allocatable, dimension(:) :: force
         integer :: j
 
+        if (allocated(this%spatial)) then
+            energy = spatial_energy(this, .false.)
+            return
+        end if
         allocate(force(this%model%coordinate_count()), energy(this%count()))
         call this%model%applied_force(force)
         energy = 0.0d0
@@ -340,19 +452,25 @@ contains
         class(linkage_results), intent(in) :: this
             !! Initialized snapshot.
         real(real64), allocatable, dimension(:,:) :: errors
-            !! Per-sample columns: max |g| (length), max |Gv| (length/time).
+            !! Max |g| and max |Gv|. Spatial rows mix lengths and unitless
+            !! rotational residuals; these are unscaled numerical maxima.
         real(real64), allocatable, dimension(:) :: state, g
         real(real64), allocatable, dimension(:,:) :: jac
         integer :: i, n, m
 
         if (this%count() == 0) error stop "results: not initialized"
-        n = this%model%coordinate_count()
-        m = this%model%constraint_count()
+        n = this%n
+        m = this%m
         allocate(errors(this%count(),2), g(m), jac(m,n))
         do i = 1, this%count()
             state = this%solution%selected_state(i)
-            call this%model%constraints(state(:n), g)
-            call this%model%jacobian(state(:n), jac)
+            if (allocated(this%spatial)) then
+                call this%spatial%constraints(state(:n), g)
+                call this%spatial%jacobian(state(:n), jac)
+            else
+                call this%model%constraints(state(:n), g)
+                call this%model%jacobian(state(:n), jac)
+            end if
             errors(i,1) = maxval(abs(g))
             errors(i,2) = maxval(abs(matmul(jac, state(n+1:2*n))))
         end do

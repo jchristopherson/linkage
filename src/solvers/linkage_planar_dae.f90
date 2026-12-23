@@ -12,13 +12,15 @@
 ! implied, including but not limited to the warranties of merchantability,
 ! fitness for a particular purpose and noninfringement.
 module linkage_planar_dae
-    !! Adapter from a planar mechanism to diffeq's stabilized GGL equations.
+    !! Planar and spatial adapters to diffeq's stabilized GGL equations.
     use iso_fortran_env, only : real64
     use diffeq_index_reduction, only : ggl_container
     use linkage_planar, only : planar_mechanism
+    use linkage_spatial, only : spatial_mechanism
     implicit none
     private
     public :: configure_planar_dae
+    public :: configure_spatial_dae
 
 contains
 ! ------------------------------------------------------------------------------
@@ -32,20 +34,42 @@ contains
             !! Initialized mechanism.
         type(ggl_container), intent(inout) :: dae
             !! Container configured with the planar callbacks.
-        type(ggl_container) :: fresh
 
-        if (model%coordinate_count() == 0 .or. &
-            model%constraint_count() == 0 .or. &
-            model%constraint_count() > model%coordinate_count()) &
-            error stop "planar DAE: invalid mechanism dimensions"
-        dae = fresh
-        call dae%initialize(model%coordinate_count(), model%constraint_count())
+        call configure(dae, model%coordinate_count(), model%constraint_count())
+        call dae%set_is_mass_matrix_dependent(.false.)
+    end subroutine
+
+! ------------------------------------------------------------------------------
+    subroutine configure_spatial_dae(model, dae)
+        !! Configure state-dependent quaternion inertia and GGL constraints.
+        !! Invalid counts cause error stop. The caller must provide consistent
+        !! poses and tangent rates and initialize multipliers before solving.
+        type(spatial_mechanism), intent(in) :: model
+            !! Initialized spatial equations; pass unchanged as solver args.
+        type(ggl_container), intent(inout) :: dae
+            !! Replaces existing settings with the spatial adapter.
+
+        call configure(dae, model%coordinate_count(), model%constraint_count())
+        call dae%set_is_mass_matrix_dependent(.true.)
+    end subroutine
+
+! ------------------------------------------------------------------------------
+    subroutine configure(dae, n, m)
+        !! Set the common GGL callbacks. Reject impossible dimensions.
+        type(ggl_container), intent(out) :: dae
+            !! Fresh GGL container.
+        integer, intent(in) :: n
+            !! Coordinate count.
+        integer, intent(in) :: m
+            !! Independent constraint count including any norm equations.
+
+        if (m < 1 .or. m > n) error stop "DAE: invalid mechanism dimensions"
+        call dae%initialize(n, m)
         dae%fcn => dae_force
         dae%mass_matrix => dae_mass
         dae%constraints => dae_constraints
         dae%constraint_jacobian => dae_jacobian
         dae%constraint_curvature => dae_curvature
-        call dae%set_is_mass_matrix_dependent(.false.)
     end subroutine
 
 ! ------------------------------------------------------------------------------
@@ -55,13 +79,17 @@ contains
         real(real64), intent(out) :: force(:)
         class(*), intent(in), optional :: args
 
+        if (.not.present(args)) error stop "DAE: missing mechanism"
         select type (args)
         type is (planar_mechanism)
             if (size(y) /= 2 * args%coordinate_count()) &
                 error stop "planar DAE: incorrect state shape"
             call args%applied_force(force)
+        type is (spatial_mechanism)
+            if (size(y) /= 2*size(force)) error stop "spatial DAE: state size"
+            call args%applied_force(y(:size(force)), y(size(force)+1:), force)
         class default
-            error stop "planar DAE: missing mechanism arguments"
+            error stop "DAE: invalid mechanism"
         end select
     end subroutine
 
@@ -72,13 +100,16 @@ contains
         real(real64), intent(out) :: mass(:,:)
         class(*), intent(in), optional :: args
 
+        if (.not.present(args)) error stop "DAE: missing mechanism"
         select type (args)
         type is (planar_mechanism)
             if (size(q) /= args%coordinate_count()) &
                 error stop "planar DAE: incorrect coordinate shape"
             call args%mass_matrix(mass)
+        type is (spatial_mechanism)
+            call args%mass_matrix(q, mass)
         class default
-            error stop "planar DAE: missing mechanism arguments"
+            error stop "DAE: invalid mechanism"
         end select
     end subroutine
 
@@ -88,11 +119,14 @@ contains
         real(real64), intent(in) :: q(:)
         real(real64), intent(out) :: g(:)
         class(*), intent(in), optional :: args
+        if (.not.present(args)) error stop "DAE: missing mechanism"
         select type (args)
         type is (planar_mechanism)
             call args%constraints(q, g)
+        type is (spatial_mechanism)
+            call args%constraints(q, g)
         class default
-            error stop "planar DAE: missing mechanism arguments"
+            error stop "DAE: invalid mechanism"
         end select
     end subroutine
 
@@ -102,11 +136,14 @@ contains
         real(real64), intent(in) :: q(:)
         real(real64), intent(out) :: jac(:,:)
         class(*), intent(in), optional :: args
+        if (.not.present(args)) error stop "DAE: missing mechanism"
         select type (args)
         type is (planar_mechanism)
             call args%jacobian(q, jac)
+        type is (spatial_mechanism)
+            call args%jacobian(q, jac)
         class default
-            error stop "planar DAE: missing mechanism arguments"
+            error stop "DAE: invalid mechanism"
         end select
     end subroutine
 
@@ -118,11 +155,14 @@ contains
         real(real64), intent(in) :: velocity(:)
         real(real64), intent(out) :: result(:)
         class(*), intent(in), optional :: args
+        if (.not.present(args)) error stop "DAE: missing mechanism"
         select type (args)
         type is (planar_mechanism)
             call args%curvature(q, direction, velocity, result)
+        type is (spatial_mechanism)
+            call args%curvature(q, direction, velocity, result)
         class default
-            error stop "planar DAE: missing mechanism arguments"
+            error stop "DAE: invalid mechanism"
         end select
     end subroutine
 ! ------------------------------------------------------------------------------
