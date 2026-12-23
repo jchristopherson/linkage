@@ -1,0 +1,19 @@
+foreach(suite IN ITEMS quaternions rotation)
+    add_executable(linkage_${suite}_tests
+        test_support.f90
+        linkage_${suite}_tests.f90
+    )
+    set_target_properties(linkage_${suite}_tests PROPERTIES
+        Fortran_MODULE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/${suite}_mod"
+    )
+    target_link_libraries(linkage_${suite}_tests PRIVATE linkage)
+    if(WIN32 AND BUILD_SHARED_LIBS)
+        add_custom_command(TARGET linkage_${suite}_tests POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy -t
+                $<TARGET_FILE_DIR:linkage_${suite}_tests>
+                $<TARGET_RUNTIME_DLLS:linkage_${suite}_tests>
+            COMMAND_EXPAND_LISTS
+        )
+    endif()
+    add_test(NAME linkage.${suite} COMMAND linkage_${suite}_tests)
+endforeach()

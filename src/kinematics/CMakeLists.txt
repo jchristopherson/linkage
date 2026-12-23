@@ -1,0 +1,5 @@
+set(LINKAGE_KINEMATICS_SOURCES
+    ${CMAKE_CURRENT_SOURCE_DIR}/linkage_quaternions.f90
+    ${CMAKE_CURRENT_SOURCE_DIR}/linkage_rotation.f90
+    PARENT_SCOPE
+)
