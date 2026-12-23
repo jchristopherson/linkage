@@ -18,7 +18,7 @@ positive mass and a symmetric positive-definite inertia about the mass center.
 ### Serial example: a rotating arm with a slider
 
 The hinge rotates about world z. The second attachment on the arm is one
-metre out along its x axis. Rotating that frame about y aligns the slider's
+meter out along its x axis. Rotating that frame about y aligns the slider's
 local z axis with the arm. At a quarter turn and 0.25 m extension, the
 slider origin is at (0, 1.25, 0) m.
 

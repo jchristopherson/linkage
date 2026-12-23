@@ -11,13 +11,15 @@ if(NOT fplot_FOUND)
     endif()
 endif()
 
-add_executable(planar_four_bar planar_four_bar.f90)
-target_link_libraries(planar_four_bar PRIVATE linkage fplot::fplot)
-if(WIN32 AND BUILD_SHARED_LIBS)
-    add_custom_command(TARGET planar_four_bar POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy -t
-            $<TARGET_FILE_DIR:planar_four_bar>
-            $<TARGET_RUNTIME_DLLS:planar_four_bar>
-        COMMAND_EXPAND_LISTS
-    )
-endif()
+foreach(example IN ITEMS planar_four_bar conical_pendulum)
+    add_executable(${example} ${example}.f90)
+    target_link_libraries(${example} PRIVATE linkage fplot::fplot)
+    if(WIN32 AND BUILD_SHARED_LIBS)
+        add_custom_command(TARGET ${example} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy -t
+                $<TARGET_FILE_DIR:${example}>
+                $<TARGET_RUNTIME_DLLS:${example}>
+            COMMAND_EXPAND_LISTS
+        )
+    endif()
+endforeach()

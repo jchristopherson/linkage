@@ -16,17 +16,38 @@ joint reactions.
 
 ### Spatial conical pendulum
 
-The [complete Fortran example](src/solvers/README.md#spatial-dynamics)
-uses a spherical joint and a consistent initial angular velocity to produce
-a circular mass-center trajectory in 3D. It shows how to initialize
-quaternion rates, integrate with DIFFEQ's BDF solver, and recover the
-support force. Unlike the prescribed crank motion below, the trajectory
-is a result of the equations of motion.
+The [conical pendulum example](examples/conical_pendulum.f90) suspends a
+1 kg rigid body from a spherical joint at the origin. Its mass center starts
+at (0.6, 0, -0.8) m, one meter from the pivot. The body has a central moment
+of inertia of 1 kg·m² about each principal axis. With gravity set to 6.4 m/s²
+along −z, an initial velocity of 1.2 m/s along +y and no spin about the
+pivot-to-center line produce steady precession. No motor drives the motion.
+
+After [initializing the spatial DAE](src/solvers/README.md#spatial-dynamics),
+the example integrates two revolutions with DIFFEQ's BDF solver. Ground is
+side A of the joint, so `on_a=.true.` selects the force **on the support**
+in world axes:
+
+```fortran
+call solver%solve(dae, time, state, args=model, err=err)
+if (err%error_flag /= 0) error stop "Pendulum integration failed"
+call history%initialize(model, solver%get_ode_results())
+force = history%joint_force_history(1, on_a=.true.)
+```
+
+![World x, y and z components of the force on the pendulum support](examples/images/pendulum_reactions.png)
+
+The mass center traces a horizontal circle of radius 0.6 m at 2 rad/s.
+The horizontal components peak at 2.4 N a quarter turn apart. Together they
+form a rotating outward load equal and opposite to the centripetal force on
+the body. The vertical load stays at −6.4 N because the mass center does not
+accelerate vertically. The ideal spherical joint transmits no moment at the
+pivot.
 
 ### Planar four-bar linkage
 
 The [four-bar example](examples/planar_four_bar.f90) models a crank-rocker
-with fixed pivots at (0, 0) and (4, 0) metres. A 1 m crank turns
+with fixed pivots at (0, 0) and (4, 0) meters. A 1 m crank turns
 counterclockwise at 30 rpm, driving a 3 m coupler and a 3 m rocker. This is
 a kinematic analysis: the crank speed is prescribed, not computed from loads.
 The example defines two frames per link and two ground pivots, connects
@@ -63,7 +84,7 @@ orientation one turn later. Leaving the angles unwrapped shows that motion
 without a discontinuity. The other two joints reverse direction and return
 to their initial angles.
 
-#### Reproducing the plots
+### Reproducing the plots
 
 Install [Gnuplot](https://gnuplot.info/) with PNG support and put `gnuplot`
 on your `PATH`. Only the examples build needs
@@ -73,13 +94,16 @@ using a single-configuration generator such as Ninja:
 
 ```sh
 cmake -S . -B build -G Ninja -DBUILD_LINKAGE_EXAMPLES=ON
-cmake --build build --target planar_four_bar
+cmake --build build --target conical_pendulum planar_four_bar
 cd examples/images
+../../build/examples/conical_pendulum
 ../../build/examples/planar_four_bar
 ```
 
-The program writes `coupler_curve.png` and `joint_angles.png` in its working
-directory. On Windows, the executable is `planar_four_bar.exe`.
+Both programs write PNGs in their working directory. The plots shown above
+are `pendulum_reactions.png` for the pendulum and
+`coupler_curve.png` and `joint_angles.png` for the four-bar. On Windows, the executables
+have the `.exe` extension.
 
 ## Testing
 

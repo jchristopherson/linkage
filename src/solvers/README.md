@@ -67,7 +67,7 @@ a rate tangent to the normalized quaternion. `angular_velocity(p, rate)`
 performs the reverse conversion.
 
 This example has a one-kilogram body with identity central inertia and a
-spherical pivot at the origin. The mass center is one metre from the pivot.
+spherical pivot at the origin. The mass center is one meter from the pivot.
 Gravity is 6.4 m/s² downward. The chosen speed and zero spin about the rod
 give steady precession at 2 rad/s. The pivot does not drive the body.
 
