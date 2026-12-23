@@ -1,7 +1,7 @@
 # Source organization
 
-- [kernel](kernel/README.md) contains spatial rigid-body properties and the
-  initial planar revolute-mechanism model.
+- [kernel](kernel/README.md) defines bodies, attachment frames, joints and
+  topology, and reduces compatible mechanisms to planar equations.
 - [kinematics](kinematics/README.md) contains quaternion and rotation utilities.
 - [solvers](solvers/README.md) adapts the planar model to diffeq's
   stabilized index-1 GGL formulation.

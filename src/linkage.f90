@@ -4,6 +4,8 @@ module linkage
     use linkage_quaternions
     use linkage_rotation
     use linkage_rigid_body
+    use linkage_joints
+    use linkage_mechanism
     use linkage_planar
     use linkage_planar_dae
 end module

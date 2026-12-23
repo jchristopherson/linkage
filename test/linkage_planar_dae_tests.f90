@@ -9,6 +9,9 @@ program linkage_planar_dae_tests
     type(rigid_body) :: bodies(3)
     type(rigid_pose) :: pose
     type(planar_revolute_joint) :: joints(4)
+    type(mechanism) :: assembly
+    type(joint) :: edges(4)
+    type(rigid_pose) :: ground(2)
     type(planar_mechanism) :: model
     type(planar_mechanism) :: offset_model
     type(planar_mechanism) :: translated_model
@@ -100,6 +103,20 @@ program linkage_planar_dae_tests
     call check_close('constraint curvature', curvature, numerical, 1.0d-9)
     q = q - 0.03d0 * direction
 
+    ! Integrate the same loop through the spatial model's planar reduction.
+    ground = [rigid_pose(joints(1)%point_a), rigid_pose(joints(4)%point_b)]
+    bodies(1)%frames = [rigid_pose(joints(1)%point_b), &
+        rigid_pose(joints(2)%point_a)]
+    bodies(2)%frames = [rigid_pose(joints(2)%point_b), &
+        rigid_pose(joints(3)%point_a)]
+    bodies(3)%frames = [rigid_pose(joints(3)%point_b), &
+        rigid_pose(joints(4)%point_a)]
+    edges(1) = joint(revolute_joint, 0, 1, 1, 1)
+    edges(2) = joint(revolute_joint, 1, 2, 2, 1)
+    edges(3) = joint(revolute_joint, 2, 3, 2, 1)
+    edges(4) = joint(revolute_joint, 3, 0, 2, 2)
+    call assembly%initialize(bodies, edges, ground, [0.0d0, -9.81d0, 0.0d0])
+    call model%initialize(assembly)
     call configure_planar_dae(model, dae)
     state = 0.0d0
     state(1:9) = q

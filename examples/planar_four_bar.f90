@@ -3,8 +3,8 @@
 program planar_four_bar
     !! Follow the upper assembly of a crank-rocker through one revolution.
     use iso_fortran_env, only : real64
-    use linkage, only : rigid_body, planar_mechanism, planar_revolute_joint, &
-        PLANAR_SOLVE_SUCCESS
+    use linkage, only : rigid_body, rigid_pose, mechanism, joint, &
+        revolute_joint, planar_mechanism, PLANAR_SOLVE_SUCCESS
     use fplot_core, only : plot_2d, multiplot, color, GNUPLOT_TERMINAL_PNG, &
         CLR_TEAL, CLR_NAVY, CLR_ORANGE, CLR_PURPLE
     implicit none
@@ -13,7 +13,9 @@ program planar_four_bar
     real(real64), parameter :: pi = acos(-1.0d0), period = 2.0d0
     real(real64), parameter :: x(3) = [1.0d0, 0.0d0, 0.0d0]
     type(rigid_body) :: bodies(3)
-    type(planar_revolute_joint) :: joints(4)
+    type(rigid_pose) :: ground(2)
+    type(joint) :: joints(4)
+    type(mechanism) :: assembly
     type(planar_mechanism) :: model
     character(17), parameter :: titles(4) = [character(17) :: &
         "Ground to crank", "Crank to coupler", &
@@ -27,11 +29,16 @@ program planar_four_bar
 
     ! Body origins are the midpoints. Lengths in metres: crank 1, coupler
     ! and rocker 3 each, fixed pivots 4 apart. No loads enter this sweep.
-    joints(1) = planar_revolute_joint(0, 1, 0.0d0*x, -0.5d0*x)
-    joints(2) = planar_revolute_joint(1, 2, 0.5d0*x, -1.5d0*x)
-    joints(3) = planar_revolute_joint(2, 3, 1.5d0*x, 1.5d0*x)
-    joints(4) = planar_revolute_joint(3, 0, -1.5d0*x, 4.0d0*x)
-    call model%initialize(bodies, joints, [0.0d0, 0.0d0])
+    ground(2)%position = 4.0d0*x
+    bodies(1)%frames = [rigid_pose(-0.5d0*x), rigid_pose(0.5d0*x)]
+    bodies(2)%frames = [rigid_pose(-1.5d0*x), rigid_pose(1.5d0*x)]
+    bodies(3)%frames = bodies(2)%frames
+    joints(1) = joint(revolute_joint, 0, 1, 1, 1)
+    joints(2) = joint(revolute_joint, 1, 2, 2, 1)
+    joints(3) = joint(revolute_joint, 2, 3, 2, 2)
+    joints(4) = joint(revolute_joint, 3, 0, 1, 2)
+    call assembly%initialize(bodies, joints, ground, 0.0d0*x)
+    call model%initialize(assembly)
 
     ! At zero crank angle the two long links form an equilateral triangle
     ! with the remaining span. Reuse each solution to stay on this branch.

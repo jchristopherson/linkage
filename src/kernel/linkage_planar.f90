@@ -16,7 +16,9 @@ module linkage_planar
     use iso_fortran_env, only : real64
     use, intrinsic :: ieee_arithmetic, only : ieee_is_finite
     use lapack, only : dgetrf, dgetrs
-    use linkage_rigid_body, only : rigid_body
+    use linkage_rigid_body, only : rigid_body, rigid_pose
+    use linkage_joints, only : joint, revolute_joint
+    use linkage_mechanism, only : mechanism
     use linkage_rotation, only : rotate_z
     implicit none
     private
@@ -56,7 +58,9 @@ module linkage_planar
         type(planar_revolute_joint), allocatable, private :: joints(:)
         real(real64), private :: gravity(2) = 0.0d0
     contains
-        procedure :: initialize => planar_initialize
+        procedure, private :: planar_initialize
+        procedure, private :: reduce_mechanism
+        generic :: initialize => planar_initialize, reduce_mechanism
         procedure :: coordinate_count => planar_coordinate_count
         procedure :: constraint_count => planar_constraint_count
         procedure :: constraints => planar_constraints
@@ -68,6 +72,45 @@ module linkage_planar
     end type
 
 contains
+! ------------------------------------------------------------------------------
+    subroutine reduce_mechanism(this, model)
+        !! Reduce a spatial model to xy motion with mass centers at world
+        !! z = 0. Only revolute joints with matching normal axes and coplanar
+        !! attachments are supported. Incompatible geometry causes error stop.
+        class(planar_mechanism), intent(inout) :: this
+            !! Independent planar snapshot in the original body/joint order.
+        type(mechanism), intent(in) :: model
+            !! Spatial model. Only the in-plane gravity components do work.
+        type(rigid_body), allocatable, dimension(:) :: bodies
+        type(planar_revolute_joint), allocatable, dimension(:) :: joints
+        type(joint) :: edge
+        type(rigid_pose) :: a, b
+        real(real64) :: ra(3,3), rb(3,3), gravity(3)
+        real(real64), parameter :: tol = 64.0d0 * epsilon(1.0d0)
+        integer :: i
+
+        allocate(bodies(model%body_count()), joints(model%joint_count()))
+        do i = 1, size(bodies)
+            bodies(i) = model%get_body(i)
+        end do
+        do i = 1, size(joints)
+            edge = model%get_joint(i)
+            if (edge%kind /= revolute_joint) &
+                error stop "planar reduction: expected a revolute joint"
+            a = model%get_frame(edge%body_a, edge%frame_a)
+            b = model%get_frame(edge%body_b, edge%frame_b)
+            ra = a%orientation%to_matrix()
+            rb = b%orientation%to_matrix()
+            if (norm2(ra(1:2,3)) > tol .or. norm2(rb(1:2,3)) > tol .or. &
+                ra(3,3)*rb(3,3) < 0.0d0) &
+                error stop "planar reduction: incompatible revolute axes"
+            joints(i) = planar_revolute_joint(edge%body_a, edge%body_b, &
+                a%position, b%position)
+        end do
+        gravity = model%get_gravity()
+        call this%planar_initialize(bodies, joints, gravity(1:2))
+    end subroutine
+
 ! ------------------------------------------------------------------------------
     subroutine planar_initialize(this, bodies, joints, gravity)
         !! Copy and validate a mechanism. Invalid body indices, attachment

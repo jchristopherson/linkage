@@ -1,10 +1,11 @@
 # linkage
 A modern Fortran linkage modeling library for the analysis and study of the kinematics and dynamics of serial and parallel mechanisms.
 
-The current implementation provides spatial rotation and body-property
-utilities, planar revolute-mechanism closure, and a diffeq-based planar DAE
-adapter. See [source documentation](src/README.md) for examples and current
-limitations.
+The [mechanism model](src/kernel/README.md) connects rigid bodies through
+reusable attachment frames. It supports seven spatial joint definitions and
+identifies closed loops. Planar revolute mechanisms can be reduced to an
+xy model for configuration solves and diffeq-based dynamics. Spatial
+constraint solving and dynamics are not yet implemented.
 
 ## Examples
 
@@ -14,6 +15,9 @@ The [four-bar example](examples/planar_four_bar.f90) models a crank-rocker
 with fixed pivots at (0, 0) and (4, 0) metres. A 1 m crank turns
 counterclockwise at 30 rpm, driving a 3 m coupler and a 3 m rocker. This is
 a kinematic analysis: the crank speed is prescribed, not computed from loads.
+The example defines two frames per link and two ground pivots, connects
+them with four revolute joints, then calls `model%initialize(assembly)` to
+obtain the planar equations.
 
 Starting with the crank pointing right and the coupler above the ground
 line, the example solves for the other eight coordinates at each degree of
