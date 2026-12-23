@@ -1,4 +1,5 @@
 set(LINKAGE_SOLVER_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/linkage_planar_dae.f90
+    ${CMAKE_CURRENT_SOURCE_DIR}/linkage_solver_results.f90
     PARENT_SCOPE
 )

@@ -1,0 +1,4 @@
+set(LINKAGE_DYNAMICS_SOURCES
+    ${CMAKE_CURRENT_SOURCE_DIR}/linkage_reactions.f90
+    PARENT_SCOPE
+)

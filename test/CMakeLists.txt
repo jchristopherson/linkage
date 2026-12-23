@@ -27,3 +27,9 @@ set_tests_properties(linkage.tilted_axis PROPERTIES
 add_test(NAME linkage.invalid_inertia COMMAND linkage_mechanism_tests inertia)
 set_tests_properties(linkage.invalid_inertia PROPERTIES
     PASS_REGULAR_EXPRESSION "rigid body: inertia not positive definite")
+add_test(NAME linkage.invalid_results COMMAND linkage_planar_dae_tests layout)
+set_tests_properties(linkage.invalid_results PROPERTIES
+    PASS_REGULAR_EXPRESSION "results: incorrect GGL state size")
+add_test(NAME linkage.ground_moment COMMAND linkage_planar_dae_tests ground)
+set_tests_properties(linkage.ground_moment PROPERTIES
+    PASS_REGULAR_EXPRESSION "planar mechanism: ground has no mass center")

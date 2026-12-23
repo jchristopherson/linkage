@@ -3,7 +3,8 @@
 program linkage_planar_dae_tests
     use iso_fortran_env, only : real64
     use linkage
-    use diffeq, only : ggl_container, bdf, ode_callback_error, ode_results
+    use diffeq, only : ggl_container, bdf, ode_callback_error, ode_results, &
+        ode_results_statistics
     use test_support, only : check_close, finish_tests
     implicit none
     type(rigid_body) :: bodies(3)
@@ -19,6 +20,9 @@ program linkage_planar_dae_tests
     type(bdf) :: integrator
     type(ode_callback_error) :: err
     type(ode_results) :: results
+    type(linkage_results) :: history
+    type(ode_results_statistics) :: info
+    type(joint_reaction) :: left, right
     real(real64), parameter :: pi = acos(-1.0d0)
     real(real64), parameter :: h = 1.0d-5
     real(real64) :: q(9), v(9), direction(9), state(34), estimate(9)
@@ -28,7 +32,12 @@ program linkage_planar_dae_tests
     real(real64) :: mass_offset(3,3), force_offset(3)
     real(real64) :: translated_q(6)
     real(real64), allocatable :: solution(:,:)
+    real(real64), allocatable, dimension(:,:) :: acc, drift
     integer :: i, status
+    character(16) :: scenario
+
+    call get_command_argument(1, scenario)
+    call check_pendulum_loads()
 
     pose%position = [1.0d0, 2.0d0, 3.0d0]
     pose%orientation = quaternion(pi / 2.0d0, [0.0d0, 0.0d0, 1.0d0])
@@ -146,7 +155,28 @@ program linkage_planar_dae_tests
     if (size(solution,1) /= 3 .or. size(solution,2) /= 35) &
         error stop 'four-bar integration did not return requested states'
     call check_close('integration end time', solution(3,1:1), [0.1d0])
+    call history%initialize(model, results)
+    call results%clear_all()
+    info = history%statistics()
+    if (info%successful_steps < 1) error stop "missing solver statistics"
+    call check_close("stored times", history%time(), solution(:,1))
+    acc = history%body_acceleration(2)
+    call check_close("centripetal acceleration", acc(1,:), &
+        [0.0d0, -0.04d0, 0.0d0], 1.0d-9)
+    drift = history%constraint_error()
+    call check_close("position and velocity drift", maxval(drift, dim=1), &
+        [0.0d0, 0.0d0], 1.0d-6)
+    call check_close("mechanical energy", history%kinetic_energy() + &
+        history%potential_energy(), [initial_energy, initial_energy, &
+        initial_energy], 1.0d-6)
     do i = 1, size(solution,1)
+        ! The coupler is joint 2's B side and joint 3's A side.
+        left = history%joint_reaction(2, i, about_com=.true.)
+        right = history%joint_reaction(3, i, on_a=.true., about_com=.true.)
+        call check_close("coupler force balance", left%force + right%force, &
+            [acc(i,1), acc(i,2) + 9.81d0, 0.0d0])
+        call check_close("coupler moment balance", left%moment + right%moment, &
+            [0.0d0, 0.0d0, bodies(2)%inertia(3,3)*acc(i,3)])
         call model%constraints(solution(i,2:10), g)
         call model%jacobian(solution(i,2:10), gradient)
         call check_close('integrated closure', g, 0.0d0*g, 1.0d-6)
@@ -194,6 +224,86 @@ program linkage_planar_dae_tests
         g_offset, [1.0d0, 0.0d0])
     call finish_tests()
 contains
+! ------------------------------------------------------------------------------
+    subroutine check_pendulum_loads()
+        !! A horizontal pendulum has mass 2, radius 1 and central inertia 3.
+        !! With gravity 10 and speed 2, alpha = -20/(3+2) and ax = -4.
+        type(rigid_body) :: link(1)
+        type(rigid_pose) :: pivot(1)
+        type(mechanism) :: pendulum
+        type(planar_mechanism) :: planar
+        type(ggl_container) :: system
+        type(ode_results) :: raw
+        type(linkage_results) :: output
+        type(joint_reaction) :: load
+        real(real64) :: initial(10), values(1,3)
+
+        link(1)%mass = 2.0d0
+        link(1)%inertia(3,3) = 3.0d0
+        link(1)%center_of_mass = [0.0d0, -0.5d0, 0.0d0]
+        pivot(1)%orientation = quaternion(pi/2.0d0, [0.0d0, 0.0d0, 1.0d0])
+        link(1)%frames = pivot
+        link(1)%frames(1)%position(2) = 0.5d0
+        call pendulum%initialize( &
+            link, &
+            [joint(revolute_joint, 0, 1)], &
+            pivot, &
+            [0.0d0, -10.0d0, 0.0d0] &
+        )
+        call planar%initialize(pendulum)
+        call configure_planar_dae(planar, system)
+        initial = 0.0d0
+        initial(:6) = [1.0d0, 0.0d0, pi/2.0d0, 0.0d0, 2.0d0, 2.0d0]
+        call system%initialize_multipliers(0.0d0, initial, args=planar)
+        if (scenario == "layout") then
+            call raw%push(0.0d0, initial(:8))
+            call output%initialize(planar, raw)
+            error stop "accepted truncated results"
+        end if
+        call raw%push(0.0d0, initial)
+        call output%initialize(planar, raw)
+        if (scenario == "ground") then
+            load = output%joint_reaction(1, 1, on_a=.true., about_com=.true.)
+            error stop "accepted ground mass center"
+        end if
+        load = output%joint_reaction(1, 1)
+        call check_close("pin reaction", load%force, [-8.0d0, 12.0d0, 0.0d0])
+        call check_close("free pin couple", load%moment, [0.0d0, 0.0d0, 0.0d0])
+        values = output%joint_force_history(1, on_a=.true.)
+        call check_close("ground reaction", values(1,:), -load%force)
+        values = output%joint_force_history(1, local=.true.)
+        call check_close("moving axes", values(1,:), [8.0d0, -12.0d0, 0.0d0])
+        load = output%joint_reaction(1, 1, on_a=.true., local=.true.)
+        call check_close("ground axes", load%force, [-12.0d0, -8.0d0, 0.0d0])
+        values = output%joint_moment_history(1, about_com=.true.)
+        call check_close("offset pin", values(1,:), [0.0d0, 0.0d0, -12.0d0])
+        values = output%body_position(1)
+        call check_close("mass center", values(1,:), initial(1:3))
+        values = output%body_velocity(1)
+        call check_close("velocity", values(1,:), initial(4:6))
+        values = output%body_acceleration(1)
+        call check_close("acceleration", values(1,:), [-4.0d0,-4.0d0,-4.0d0])
+        call check_close("joint rotation", output%joint_angle(1), [pi/2.0d0])
+
+        ! Legacy models default to body-aligned frames. Reversing the joint
+        ! makes B ground; its force changes sign and its axes stay fixed.
+        call planar%initialize( &
+            link, &
+            [planar_revolute_joint(1, 0, link(1)%frames(1)%position)], &
+            [0.0d0, -10.0d0] &
+        )
+        call configure_planar_dae(planar, system)
+        call system%initialize_multipliers(0.0d0, initial, args=planar)
+        call raw%clear_all()
+        call raw%push(0.0d0, initial)
+        call output%initialize(planar, raw)
+        load = output%joint_reaction(1, 1, local=.true.)
+        call check_close("reversed pin", load%force, [8.0d0, -12.0d0, 0.0d0])
+        load = output%joint_reaction(1, 1, on_a=.true., about_com=.true.)
+        call check_close("side A offset", load%moment, [0.0d0, 0.0d0, -12.0d0])
+    end subroutine
+
+! ------------------------------------------------------------------------------
     function energy(position, velocity) result(e)
         real(real64), intent(in) :: position(9)
         real(real64), intent(in) :: velocity(9)

@@ -7,5 +7,7 @@ module linkage
     use linkage_joints
     use linkage_mechanism
     use linkage_planar
+    use linkage_reactions
     use linkage_planar_dae
+    use linkage_solver_results
 end module

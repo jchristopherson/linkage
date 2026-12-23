@@ -4,8 +4,10 @@ A modern Fortran linkage modeling library for the analysis and study of the kine
 The [mechanism model](src/kernel/README.md) connects rigid bodies through
 reusable attachment frames. It supports seven spatial joint definitions and
 identifies closed loops. Planar revolute mechanisms can be reduced to an
-xy model for configuration solves and diffeq-based dynamics. Spatial
-constraint solving and dynamics are not yet implemented.
+xy model for configuration solves and diffeq-based dynamics. The
+[results container](src/solvers/README.md#mechanical-results) provides
+motion histories, energy, constraint drift and [joint loads](src/dynamics/README.md).
+Spatial constraint solving and dynamics are not yet implemented.
 
 ## Examples
 

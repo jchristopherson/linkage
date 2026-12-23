@@ -17,6 +17,7 @@ module linkage_planar
     use, intrinsic :: ieee_arithmetic, only : ieee_is_finite
     use lapack, only : dgetrf, dgetrs
     use linkage_rigid_body, only : rigid_body, rigid_pose
+    use linkage_quaternions, only : quaternion
     use linkage_joints, only : joint, revolute_joint
     use linkage_mechanism, only : mechanism
     use linkage_rotation, only : rotate_z
@@ -47,6 +48,12 @@ module linkage_planar
             !! Attachment on the first body, in its frame or the world frame.
         real(real64) :: point_b(3) = 0.0d0
             !! Attachment on the second body, in its frame or the world frame.
+        type(quaternion) :: orientation_a = quaternion(1.0d0, 0.0d0, &
+            0.0d0, 0.0d0)
+            !! Attachment axes in A, or world axes for a ground attachment.
+        type(quaternion) :: orientation_b = quaternion(1.0d0, 0.0d0, &
+            0.0d0, 0.0d0)
+            !! Attachment axes in B. Both local z axes must match.
     end type
 
     type :: planar_mechanism
@@ -63,6 +70,9 @@ module linkage_planar
         generic :: initialize => planar_initialize, reduce_mechanism
         procedure :: coordinate_count => planar_coordinate_count
         procedure :: constraint_count => planar_constraint_count
+        procedure :: get_joint => planar_get_joint
+        procedure :: moment_arm => planar_moment_arm
+        procedure :: mass_diagonal => planar_mass_diagonal
         procedure :: constraints => planar_constraints
         procedure :: jacobian => planar_jacobian
         procedure :: curvature => planar_curvature
@@ -85,8 +95,7 @@ contains
         type(planar_revolute_joint), allocatable, dimension(:) :: joints
         type(joint) :: edge
         type(rigid_pose) :: a, b
-        real(real64) :: ra(3,3), rb(3,3), gravity(3)
-        real(real64), parameter :: tol = 64.0d0 * epsilon(1.0d0)
+        real(real64) :: gravity(3)
         integer :: i
 
         allocate(bodies(model%body_count()), joints(model%joint_count()))
@@ -99,13 +108,14 @@ contains
                 error stop "planar reduction: expected a revolute joint"
             a = model%get_frame(edge%body_a, edge%frame_a)
             b = model%get_frame(edge%body_b, edge%frame_b)
-            ra = a%orientation%to_matrix()
-            rb = b%orientation%to_matrix()
-            if (norm2(ra(1:2,3)) > tol .or. norm2(rb(1:2,3)) > tol .or. &
-                ra(3,3)*rb(3,3) < 0.0d0) &
-                error stop "planar reduction: incompatible revolute axes"
-            joints(i) = planar_revolute_joint(edge%body_a, edge%body_b, &
-                a%position, b%position)
+            joints(i) = planar_revolute_joint( &
+                edge%body_a, &
+                edge%body_b, &
+                a%position, &
+                b%position, &
+                a%orientation, &
+                b%orientation &
+            )
         end do
         gravity = model%get_gravity()
         call this%planar_initialize(bodies, joints, gravity(1:2))
@@ -123,6 +133,8 @@ contains
             !! At least one joint; each connects two distinct bodies.
         real(real64), intent(in) :: gravity(2)
             !! Uniform world acceleration in the xy plane.
+        real(real64), parameter :: tol = 64.0d0 * epsilon(1.0d0)
+        real(real64) :: ra(3,3), rb(3,3)
         integer :: i
 
         if (size(bodies) == 0 .or. size(joints) == 0) &
@@ -143,8 +155,13 @@ contains
                 max(joints(i)%body_a, joints(i)%body_b) > size(bodies) .or. &
                 joints(i)%body_a == joints(i)%body_b) &
                 error stop "planar mechanism: invalid joint bodies"
-            call check_attachment(bodies, joints(i)%body_a, joints(i)%point_a)
-            call check_attachment(bodies, joints(i)%body_b, joints(i)%point_b)
+            ra = check_attachment(bodies, joints(i)%body_a, &
+                rigid_pose(joints(i)%point_a, joints(i)%orientation_a))
+            rb = check_attachment(bodies, joints(i)%body_b, &
+                rigid_pose(joints(i)%point_b, joints(i)%orientation_b))
+            if (norm2(ra(1:2,3)) > tol .or. norm2(rb(1:2,3)) > tol .or. &
+                ra(3,3)*rb(3,3) < 0.0d0) &
+                error stop "planar reduction: incompatible revolute axes"
         end do
         this%bodies = bodies
         this%joints = joints
@@ -152,23 +169,67 @@ contains
     end subroutine
 
 ! ------------------------------------------------------------------------------
-    subroutine check_attachment(bodies, body, point)
-        !! Check that an attachment belongs to the xy center-of-mass plane.
-        type(rigid_body), intent(in) :: bodies(:)
+    function check_attachment(bodies, body, frame) result(rotation)
+        !! Reject invalid poses and out-of-plane points with error stop.
+        type(rigid_body), intent(in), dimension(:) :: bodies
+            !! Moving bodies in model order.
         integer, intent(in) :: body
-        real(real64), intent(in) :: point(3)
+            !! Valid body index or zero for ground.
+        type(rigid_pose), intent(in) :: frame
+            !! Attachment pose in body or ground coordinates.
+        real(real64) :: rotation(3,3)
+            !! Attachment-to-body rotation.
         real(real64) :: z
 
-        if (.not.all(ieee_is_finite(point))) &
-            error stop "planar mechanism: nonfinite attachment"
+        call frame%validate()
         z = 0.0d0
         if (body > 0) z = bodies(body)%center_of_mass(3)
-        if (point(3) /= z) &
+        if (frame%position(3) /= z) &
             error stop "planar mechanism: attachment outside body plane"
-    end subroutine
+        rotation = frame%orientation%to_matrix()
+    end function
 
 ! ------------------------------------------------------------------------------
-    function planar_coordinate_count(this) result(n)
+    function planar_get_joint(this, id) result(edge)
+        !! Return a joint in input order. Invalid indices cause error stop.
+        class(planar_mechanism), intent(in) :: this
+            !! Initialized planar model.
+        integer, intent(in) :: id
+            !! One-based joint identifier.
+        type(planar_revolute_joint) :: edge
+            !! Copy of the directed connection, including attachment axes.
+
+        if (id < 1 .or. id > this%constraint_count()/2) &
+            error stop "planar mechanism: invalid joint index"
+        edge = this%joints(id)
+    end function
+
+! ------------------------------------------------------------------------------
+    function planar_moment_arm(this, id, q, on_a) result(r)
+        !! World offset from mass center to pin. Ground has no mass center.
+        !! Invalid indices, ground or invalid coordinates cause error stop.
+        class(planar_mechanism), intent(in) :: this
+            !! Initialized planar model.
+        integer, intent(in) :: id
+            !! One-based joint identifier.
+        real(real64), intent(in), dimension(:) :: q
+            !! Three planar coordinates per moving body.
+        logical, intent(in) :: on_a
+            !! Select A when true, B otherwise.
+        real(real64) :: r(2)
+            !! World xy lever arm in model length units.
+        type(planar_revolute_joint) :: edge
+        integer :: body
+
+        call check_coordinates(this, q)
+        edge = this%get_joint(id)
+        body = merge(edge%body_a, edge%body_b, on_a)
+        if (body == 0) error stop "planar mechanism: ground has no mass center"
+        r = arm(this, body, merge(edge%point_a, edge%point_b, on_a), q)
+    end function
+
+! ------------------------------------------------------------------------------
+    pure function planar_coordinate_count(this) result(n)
         !! Return the number of coordinates, or zero before initialization.
         class(planar_mechanism), intent(in) :: this
         integer :: n
@@ -369,21 +430,37 @@ contains
             !! Initialized mechanism.
         real(real64), intent(out) :: mass(:,:)
             !! Coordinate-count square mass matrix.
+        real(real64) :: diagonal(size(mass,1))
+        integer :: i
+
+        if (size(mass,1) /= this%coordinate_count() .or. &
+            size(mass,2) /= this%coordinate_count()) &
+            error stop "planar mechanism: incorrect mass shape"
+        diagonal = this%mass_diagonal()
+        mass = 0.0d0
+        do i = 1, size(diagonal)
+            mass(i,i) = diagonal(i)
+        end do
+    end subroutine
+
+! ------------------------------------------------------------------------------
+    function planar_mass_diagonal(this) result(diagonal)
+        !! Return planar inertia weights without forming a dense matrix.
+        !! An uninitialized model causes error stop.
+        class(planar_mechanism), intent(in) :: this
+            !! Initialized planar model.
+        real(real64) :: diagonal(planar_coordinate_count(this))
+            !! Mass, mass and central z inertia per body.
         integer :: i, k
 
         if (.not.allocated(this%bodies)) &
             error stop "planar mechanism: not initialized"
-        if (size(mass,1) /= this%coordinate_count() .or. &
-            size(mass,2) /= this%coordinate_count()) &
-            error stop "planar mechanism: incorrect mass shape"
-        mass = 0.0d0
         do i = 1, size(this%bodies)
             k = 3 * (i - 1)
-            mass(k+1,k+1) = this%bodies(i)%mass
-            mass(k+2,k+2) = this%bodies(i)%mass
-            mass(k+3,k+3) = this%bodies(i)%inertia(3,3)
+            diagonal(k+1:k+2) = this%bodies(i)%mass
+            diagonal(k+3) = this%bodies(i)%inertia(3,3)
         end do
-    end subroutine
+    end function
 
 ! ------------------------------------------------------------------------------
     subroutine planar_solve_configuration(this, q, free, tolerance, &

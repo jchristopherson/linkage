@@ -3,8 +3,10 @@
 - [kernel](kernel/README.md) defines bodies, attachment frames, joints and
   topology, and reduces compatible mechanisms to planar equations.
 - [kinematics](kinematics/README.md) contains quaternion and rotation utilities.
+- [dynamics](dynamics/README.md) recovers joint reactions in world or
+  attachment axes, at the pin or about a moving body's mass center.
 - [solvers](solvers/README.md) adapts the planar model to diffeq's
-  stabilized index-1 GGL formulation.
+  stabilized index-1 GGL formulation and exposes mechanical results.
 
 All public linkage facilities are also available through `use linkage`:
 

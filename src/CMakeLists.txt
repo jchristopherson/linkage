@@ -1,12 +1,14 @@
 # Locate the sources
 add_subdirectory(kinematics)
 add_subdirectory(kernel)
+add_subdirectory(dynamics)
 add_subdirectory(solvers)
 
 set(dir ${CMAKE_CURRENT_SOURCE_DIR})
 set(LINKAGE_SOURCES
     ${LINKAGE_KINEMATICS_SOURCES}
     ${LINKAGE_KERNEL_SOURCES}
+    ${LINKAGE_DYNAMICS_SOURCES}
     ${LINKAGE_SOLVER_SOURCES}
     ${dir}/linkage.f90
 )

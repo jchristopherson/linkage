@@ -127,11 +127,14 @@ and curvature, which are useful for velocity/acceleration analysis.
 The closure tolerance is an absolute distance in the model's length units;
 choose it accordingly. Constraint independence is not checked automatically.
 
-Reduction preserves joint order and contributes two rows per joint. Both
+Reduction preserves joint order and attachment orientation for
+[local reaction loads](../dynamics/README.md). It contributes two rows per joint. Both
 attachment z axes must point in the same direction normal to the xy plane.
 Ground attachments have z = 0; moving ones have the body's local mass-center
 z coordinate. Only in-plane gravity, mass and z inertia enter the equations.
 The earlier `model%initialize(bodies, joints, gravity)` overload still accepts
 `planar_revolute_joint` arrays and two-component gravity without requiring
-frames or positive inertia about the unused axes. See the
+frames or positive inertia about the unused axes. Its optional `orientation_a`
+and `orientation_b` quaternions default to the identity, so local axes follow
+the selected body (or world axes on ground). See the
 [DAE example](../solvers/README.md) for integration of this four-bar.

@@ -52,3 +52,54 @@ The adapter supplies analytic constraint derivatives; diffeq's GGL container
 does not accept its AD force callbacks and uses finite differences for the
 augmented Jacobian unless a complete Jacobian is supplied. A variational solver
 and adaptive variational stepping remain future work.
+
+## Mechanical results
+
+`linkage_results` takes a snapshot of the same planar model and the
+`ode_results` returned by a successful solve. Add these declarations to
+the example above:
+
+```fortran
+type(linkage_results) :: history
+type(joint_reaction) :: pin
+real(real64), allocatable, dimension(:,:) :: forces, moments, drift
+real(real64), allocatable, dimension(:) :: energy
+```
+
+After checking the solver status:
+
+```fortran
+call history%initialize(model, results)
+pin = history%joint_reaction(2, 1)
+forces = history%joint_force_history(2)
+moments = history%joint_moment_history(2, about_com=.true.)
+energy = history%kinetic_energy() + history%potential_energy()
+drift = history%constraint_error()
+print *, history%time()
+print *, pin%force, pin%moment
+print *, maxval(drift, dim=1)
+```
+
+Indices start at one. Each history row corresponds to one **stored output
+time**, not necessarily an internal step. The model and raw result are
+copied, so the integrator and original arrays may be reused.
+
+| Query | Output |
+| --- | --- |
+| `count()`, `time()` | Sample count and vector of sample times |
+| `statistics()`, `get_ode_results()` | Original diffeq counters or a copy of the full numerical result |
+| `body_position(id)` | Rows of `[x_cm, y_cm, theta]` (length, length, radians) |
+| `body_velocity(id)` | Physical `[vx_cm, vy_cm, omega_z]`, not the GGL-corrected coordinate rates |
+| `body_acceleration(id)` | `[ax_cm, ay_cm, alpha_z]` from the gravity and constraint force balance |
+| `joint_angle(id)` | B relative to A about A's local z axis, in radians, retaining body turns and including the principal frame offset |
+| `joint_reaction(id, sample)` | Force and moment at one output point |
+| `joint_force_history(id)`, `joint_moment_history(id)` | Three Cartesian components per sample; see [sides, axes and references](../dynamics/README.md) |
+| `kinetic_energy()`, `potential_energy()` | Total kinetic and gravitational energy per sample, with potential zero at the world origin |
+| `constraint_error()` | Columns of maximum absolute position and velocity residuals, in length and length/time |
+
+Only the planar GGL layout is supported. Dimensions and finiteness are
+checked, but the model identity and numerical accuracy cannot be inferred
+from the state vector. Reactions use the stored force multipliers, including
+any interpolation error. Check drift and load convergence under tighter
+solver tolerances before using peak loads. Acceleration and potential
+energy assume the adapter's unmodified gravity model.
