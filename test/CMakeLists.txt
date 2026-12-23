@@ -1,4 +1,4 @@
-foreach(suite IN ITEMS quaternions rotation)
+foreach(suite IN ITEMS quaternions rotation planar_dae)
     add_executable(linkage_${suite}_tests
         test_support.f90
         linkage_${suite}_tests.f90

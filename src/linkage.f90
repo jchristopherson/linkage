@@ -3,4 +3,7 @@ module linkage
     !! library.
     use linkage_quaternions
     use linkage_rotation
+    use linkage_rigid_body
+    use linkage_planar
+    use linkage_planar_dae
 end module
