@@ -1,0 +1,186 @@
+name: CMake
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+env:
+  BUILD_TYPE: Release
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / ${{ matrix.compiler }} / shared=${{ matrix.shared }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            compiler: gcc
+            version: '14'
+            shared: false
+          - os: ubuntu-latest
+            compiler: gcc
+            version: '14'
+            shared: true
+          - os: ubuntu-latest
+            compiler: gcc
+            version: '15'
+            shared: false
+          - os: ubuntu-latest
+            compiler: gcc
+            version: '15'
+            shared: true
+          - os: ubuntu-latest
+            compiler: intel
+            version: '2026.2'
+            shared: false
+          - os: ubuntu-latest
+            compiler: intel
+            version: '2026.2'
+            shared: true
+          - os: windows-latest
+            compiler: gcc
+            version: '14'
+            shared: false
+          - os: windows-latest
+            compiler: gcc
+            version: '14'
+            shared: true
+          - os: windows-latest
+            compiler: intel
+            version: '2026.0'
+            shared: false
+          - os: windows-latest
+            compiler: intel
+            version: '2026.0'
+            shared: true
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows' && matrix.compiler == 'intel'
+
+      - uses: fortran-lang/setup-fortran@v1
+        if: runner.os != 'Windows' || matrix.compiler == 'intel'
+        id: setup-fortran
+        with:
+          compiler: ${{ matrix.compiler }}
+          version: ${{ matrix.version }}
+
+      - name: Set up UCRT64 toolchain and OpenBLAS (Windows)
+        if: runner.os == 'Windows' && matrix.compiler == 'gcc'
+        uses: msys2/setup-msys2@v2
+        id: msys2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc-fortran
+            mingw-w64-ucrt-x86_64-make
+            mingw-w64-ucrt-x86_64-openblas
+
+      - name: Add UCRT64 toolchain to PATH (Windows)
+        if: runner.os == 'Windows' && matrix.compiler == 'gcc'
+        shell: pwsh
+        run: |
+          Add-Content $env:GITHUB_PATH "${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin"
+
+      - name: Show Fortran compiler version
+        run: ${{ env.FC }} --version
+        env:
+          FC: ${{ runner.os == 'Windows' && matrix.compiler == 'gcc' && 'gfortran' || steps.setup-fortran.outputs.fc }}
+          CC: ${{ runner.os == 'Windows' && matrix.compiler == 'gcc' && 'gcc' || steps.setup-fortran.outputs.cc }}
+
+      - name: Install BLAS/LAPACK dependencies
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            sudo apt-get update
+            sudo apt-get install -y libblas-dev liblapack-dev
+          elif [ "${{ runner.os }}" = "macOS" ]; then
+            brew update
+            brew install openblas
+          fi
+
+      - name: Configure CMake
+        shell: bash
+        run: |
+          CMAKE_OPTIONS=(
+            -S .
+            -B build
+            -DCMAKE_BUILD_TYPE=${{ env.BUILD_TYPE }}
+            -DCMAKE_Fortran_COMPILER=${{ env.FC }}
+            -DCMAKE_C_COMPILER=${{ env.CC }}
+            -DBUILD_TESTING=TRUE
+            -DBUILD_SHARED_LIBS=${{ matrix.shared && 'TRUE' || 'FALSE' }}
+          )
+          if [ "${{ runner.os }}" = "Windows" ] && [ "${{ matrix.compiler }}" = "gcc" ]; then
+            MSYS2_PREFIX="${MSYS2_LOCATION//\\//}/ucrt64"
+            CMAKE_OPTIONS+=( -G "MinGW Makefiles" -DBLA_VENDOR=OpenBLAS "-DCMAKE_PREFIX_PATH=$MSYS2_PREFIX" )
+          elif [ "${{ runner.os }}" = "Windows" ]; then
+            CMAKE_OPTIONS+=( -G Ninja )
+          fi
+          cmake "${CMAKE_OPTIONS[@]}"
+        env:
+          FC: ${{ runner.os == 'Windows' && matrix.compiler == 'gcc' && 'gfortran' || steps.setup-fortran.outputs.fc }}
+          CC: ${{ runner.os == 'Windows' && matrix.compiler == 'gcc' && 'gcc' || steps.setup-fortran.outputs.cc }}
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+
+      - name: Build with CMake
+        run: cmake --build build --config ${{ env.BUILD_TYPE }}
+
+      - name: Test with CMake
+        shell: bash
+        working-directory: build
+        run: |
+          ctest --verbose --output-on-failure -C ${{ env.BUILD_TYPE }}
+
+      - name: Install with CMake
+        run: cmake --install build --prefix ${{ github.workspace }}/install --config ${{ env.BUILD_TYPE }}
+
+      - name: Verify install with CMake consumer
+        shell: bash
+        run: |
+          mkdir -p consumer
+          cat > consumer/CMakeLists.txt <<'EOF'
+          cmake_minimum_required(VERSION 3.24)
+          project(linkage_consumer LANGUAGES Fortran C)
+
+          find_package(linkage CONFIG REQUIRED)
+
+          add_executable(linkage_consumer main.f90)
+          target_link_libraries(linkage_consumer PRIVATE linkage::linkage)
+          EOF
+
+          cat > consumer/main.f90 <<'EOF'
+          program main
+            use linkage
+            print *, "linkage package found"
+          end program main
+          EOF
+          CMAKE_OPTIONS=(
+            -S consumer
+            -B consumer/build
+            -DCMAKE_Fortran_COMPILER=${{ env.FC }}
+            -DCMAKE_C_COMPILER=${{ env.CC }}
+          )
+          INSTALL_PREFIX="${GITHUB_WORKSPACE//\\//}/install"
+          if [ "${{ runner.os }}" = "Windows" ] && [ "${{ matrix.compiler }}" = "gcc" ]; then
+            MSYS2_PREFIX="${MSYS2_LOCATION//\\//}/ucrt64"
+            INSTALL_PREFIX="$INSTALL_PREFIX;$MSYS2_PREFIX"
+            CMAKE_OPTIONS+=( -G "MinGW Makefiles" -DBLA_VENDOR=OpenBLAS )
+          elif [ "${{ runner.os }}" = "Windows" ]; then
+            CMAKE_OPTIONS+=( -G Ninja )
+          fi
+          CMAKE_OPTIONS+=( -DCMAKE_PREFIX_PATH="${INSTALL_PREFIX}" )
+          cmake "${CMAKE_OPTIONS[@]}"
+          cmake --build consumer/build
+        env:
+          FC: ${{ runner.os == 'Windows' && matrix.compiler == 'gcc' && 'gfortran' || steps.setup-fortran.outputs.fc }}
+          CC: ${{ runner.os == 'Windows' && matrix.compiler == 'gcc' && 'gcc' || steps.setup-fortran.outputs.cc }}
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}

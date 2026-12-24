@@ -19,6 +19,9 @@ to follow a prescribed motion.
 [Performance](#solver-performance) · [Threading](#openmp-and-threading) ·
 [Benchmarks](benchmarks/baseline.md)
 
+## Build Status
+[![CMake](https://github.com/jchristopherson/linkage/actions/workflows/cmake.yml/badge.svg)](https://github.com/jchristopherson/linkage/actions/workflows/cmake.yml)
+
 ## What can I model?
 
 | If you know… | You can find… | Start with |
