@@ -141,8 +141,7 @@ contains
         real(real64) :: ra(3,3), rb(3,3)
         integer :: i
 
-        if (size(bodies) == 0 .or. size(joints) == 0) &
-            error stop "planar mechanism: empty bodies or joints"
+        if (size(bodies) == 0) error stop "planar mechanism: empty bodies"
         if (.not.all(ieee_is_finite(gravity))) &
             error stop "planar mechanism: nonfinite gravity"
         do i = 1, size(bodies)

@@ -12,15 +12,16 @@ if(NOT fplot_FOUND)
 endif()
 
 foreach(example IN ITEMS planar_four_bar conical_pendulum compliant_arm
-        solver_comparison)
+        solver_comparison watt_linkage stewart_platform)
     add_executable(${example} ${example}.f90)
     target_link_libraries(${example} PRIVATE linkage fplot::fplot)
     if(WIN32 AND BUILD_SHARED_LIBS)
         add_custom_command(TARGET ${example} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy -t
-                $<TARGET_FILE_DIR:${example}>
-                $<TARGET_RUNTIME_DLLS:${example}>
-            COMMAND_EXPAND_LISTS
+            COMMAND ${CMAKE_COMMAND}
+                "-Ddestination=$<TARGET_FILE_DIR:${example}>"
+                "-Ddlls=$<TARGET_RUNTIME_DLLS:${example}>"
+                -P "${PROJECT_SOURCE_DIR}/configure/copy_runtime_dlls.cmake"
+            VERBATIM
         )
     endif()
 endforeach()

@@ -14,4 +14,6 @@ module linkage
     use linkage_sparse_bdf
     use linkage_solver_results
     use linkage_variational
+    use linkage_initial_state
+    use linkage_simple_solver
 end module

@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.24)
 project(
   linkage
   LANGUAGES Fortran C
-  VERSION 1.0.0
+  VERSION 1.1.0
 )
 set(CMAKE_Fortran_STANDARD 2018)
 set(CMAKE_Fortran_STANDARD_REQUIRED TRUE)

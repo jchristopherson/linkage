@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="520"
+     viewBox="0 0 1040 520" role="img" aria-labelledby="title desc">
+  <title id="title">Watt six-bar linkage at its initial configuration</title>
+  <desc id="desc">The fixed pivots A and D are four meters apart. The one-meter
+    input link AB, three-meter coupler BC and three-meter rocker CD form one
+    loop. Links EG and GF connect their midpoints to form a second loop.
+    The input starts at 0.4 radians per second counterclockwise.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4"
+            orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M0 0 8 4 0 8Z" fill="#40566b"/>
+    </marker>
+    <marker id="turn" markerWidth="12" markerHeight="12" refX="10" refY="6"
+            orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 12 6 0 12Z" fill="#be500e"/>
+    </marker>
+    <pattern id="hatch" width="9" height="9" patternUnits="userSpaceOnUse">
+      <path d="M0 9 9 0" stroke="#8396a8" stroke-width="2"/>
+    </pattern>
+    <g id="support">
+      <path d="M0 0 -34 43H34Z" fill="#d6e0ea" stroke="#40566b" stroke-width="2"/>
+      <path d="M-46 43H46V56H-46Z" fill="url(#hatch)"/>
+      <path d="M-46 43H46" stroke="#40566b" stroke-width="3"/>
+    </g>
+    <g id="pin">
+      <circle r="13" fill="#fff" stroke="#173550" stroke-width="3"/>
+      <circle r="5" fill="#173550"/>
+    </g>
+  </defs>
+  <rect width="1040" height="520" rx="20" fill="#f7fafc"/>
+  <g font-family="Segoe UI, Arial, sans-serif" fill="#173550" font-size="19">
+    <text x="36" y="44" font-size="25" font-weight="700">Watt six-bar linkage</text>
+    <text x="36" y="72" fill="#50667b">Planar · two loops · release configuration</text>
+    <g stroke="#40566b" fill="none" stroke-width="2" marker-end="url(#arrow)">
+      <path d="M210 410V128"/>
+      <path d="M210 410H960"/>
+    </g>
+    <text x="185" y="132" font-style="italic">y</text>
+    <text x="971" y="417" font-style="italic">x</text>
+    <use href="#support" x="210" y="410"/>
+    <use href="#support" x="690" y="410"/>
+    <g fill="none" stroke-linecap="round">
+      <g stroke-width="30">
+        <path d="M210 410H330" stroke="#1d496e"/>
+        <path d="M330 410 510 98.23" stroke="#087771"/>
+        <path d="M510 98.23 690 410" stroke="#1d496e"/>
+      </g>
+      <g stroke-width="24">
+        <path d="M270 410V230" stroke="#7653a3"/>
+        <path d="M270 230 420 254.12" stroke="#be500e"/>
+      </g>
+    </g>
+    <g fill="#fff" font-weight="600" text-anchor="middle" font-size="17">
+      <text transform="translate(466 173) rotate(-60)" y="6">Coupler · 3 m</text>
+      <text transform="translate(600 254) rotate(60)" y="6">Rocker · 3 m</text>
+      <text transform="translate(270 320) rotate(-90)" y="6">EG</text>
+      <text transform="translate(345 242) rotate(9.14)" y="6">GF</text>
+    </g>
+    <use href="#pin" x="210" y="410"/>
+    <use href="#pin" x="330" y="410"/>
+    <use href="#pin" x="510" y="98.23"/>
+    <use href="#pin" x="690" y="410"/>
+    <use href="#pin" x="270" y="410"/>
+    <use href="#pin" x="420" y="254.12"/>
+    <use href="#pin" x="270" y="230"/>
+    <g font-weight="700">
+      <text x="191" y="387">A</text><text x="333" y="437">B</text>
+      <text x="523" y="98">C</text><text x="705" y="397">D</text>
+      <text x="255" y="437">E</text><text x="398" y="234">F</text>
+      <text x="246" y="207">G</text>
+    </g>
+    <path d="M268 367A70 70 0 0 0 210 340" fill="none" stroke="#be500e"
+          stroke-width="3.5" marker-end="url(#turn)"/>
+    <g fill="#a84009" font-weight="600">
+      <text x="37" y="305">Input AB · 1 m</text>
+      <text x="37" y="332">0.4 rad/s at release</text>
+    </g>
+    <g fill="none" stroke="#50667b" stroke-width="1.8">
+      <path d="M155 337 204 353"/>
+    </g>
+    <g>
+      <text x="752" y="137" font-weight="700">Linkage geometry</text>
+      <text x="752" y="168">A and D: fixed pivots</text>
+      <text x="752" y="197">E and F: link midpoints</text>
+      <text x="752" y="226">F starts at (1.75, 1.30) m</text>
+      <text x="752" y="255">EG: 1.50 m</text>
+      <text x="752" y="284">GF: approximately 1.27 m</text>
+      <text x="752" y="331" fill="#50667b">No gravity or applied torque</text>
+    </g>
+    <g text-anchor="middle">
+      <text x="210" y="502">Fixed pivot (0, 0)</text>
+      <text x="690" y="502">Fixed pivot (4, 0)</text>
+      <path d="M264 453H636" stroke="#40566b" stroke-width="2"
+            marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+      <text x="450" y="483" font-weight="600">Ground · 4 m</text>
+    </g>
+  </g>
+</svg>

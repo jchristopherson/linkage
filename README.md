@@ -7,6 +7,7 @@ responds to a motor torque, or calculate the torque and bearing loads needed
 to follow a prescribed motion.
 
 **New here?** [Run a first simulation](#your-first-simulation) ·
+[Watt linkage example](#watt-six-bar-linkage) ·
 [Build and install](#build-test-and-install) ·
 [Use LINKAGE in another project](#use-linkage-in-another-project)
 
@@ -85,49 +86,51 @@ program rotor
     type(rigid_body) :: body(1)
     type(mechanism) :: assembly
     type(planar_mechanism) :: model
-    type(variational_integrator) :: solver
     type(linkage_results) :: history
+    type(linkage_solve_status) :: result
+    real(real64), allocatable :: q(:), v(:)
+    integer :: status
 
     ! Pin the mass center to ground. Joint 1 has a 4 N m/rad spring.
     body(1)%frames = [rigid_pose()]
     call assembly%initialize(body, [joint(revolute_joint,0,1)], &
         [rigid_pose()], zero, [force_element(hinge=1, stiffness=4.0d0)])
-    call model%initialize(assembly)
-
-    ! Start at [x,y,angle] = [0,0,1] with all three rates zero.
-    solver%substeps = 20
-    call solver%solve(model, [0.0d0,0.5d0,1.0d0], [zero(1:2),1.0d0,zero])
-    call history%initialize(model, solver%get_ode_results())
+    ! One joint: release at 1 radian with zero speed.
+    call initialize_planar_state(assembly, model, [1.0d0], [1], &
+        [1.0d0], [0.0d0], q, v, status)
+    if (status /= INITIAL_SUCCESS) error stop "initialization failed"
+    call solve_linkage(model, [0.0d0,0.5d0,1.0d0], q, v, history, result)
+    if (result%code /= SOLVE_SUCCESS) then
+        print *, "Solve status and backend code:", result%code, result%backend_code
+        error stop "integration failed"
+    end if
     print *, history%time()
     print *, history%joint_angle(1)
 end program
 ```
 
 The first line prints times `0.0, 0.5, 1.0` seconds. The second prints
-angles of approximately `1.0000, 0.5402, -0.4163` radians. The negative
+angles of approximately `1.0000, 0.5403, -0.4161` radians. The negative
 angle means the rotor has swung past equilibrium. The exact angle here
-is `cos(2*t)`. Try doubling `substeps` to see the numerical answer approach
-it without changing the output times.
-
-This example uses the fixed-step integrator because it accepts the
-physical state directly. Each 0.5 s interval contains 20 steps of 0.025 s.
-Omitting `status` stops the program on failure. For recoverable errors,
-see [diagnostics and partial results](src/solvers/README.md#diagnostics-and-failures).
+is `cos(2*t)`. `solve_linkage` uses adaptive BDF by default. It checks
+the initial state and computes the required multipliers. For fixed-step
+variational integration and additional options, see the
+[simple solver guide](src/solvers/README.md#simple-solver-and-joint-space-initialization).
 
 ## Architecture and API
 
 Start with `use linkage`. The [umbrella module](src/linkage.f90) exposes
-the modeling, variational solver and results types. For an adaptive
-integrator, also import the solver and DAE types from `diffeq`. You do
-not need to assemble matrices or implement joint equations to get started.
+the modeling, simple solver and results types. The advanced adaptive
+interface also uses solver and DAE types from `diffeq`. You do not need to
+assemble matrices or implement joint equations to get started.
 
 | Step | Types and calls to look for | What they do |
 | --- | --- | --- |
 | 1. Describe the hardware | `rigid_body`, `rigid_pose`, `joint`, `force_element` | Set mass properties, attachment frames, connections and loads. |
 | 2. Assemble it | `mechanism%initialize` | Copy the physical definition, including ground frames and gravity, and identify loops. |
-| 3. Choose the equations | `planar_mechanism%initialize` or `spatial_mechanism%initialize` | Build an analysis model from the same assembly. For planar positions alone, call `solve_configuration` here. |
-| 4. Advance time | `solver%solve`, `solver%get_ode_results()` | Return the numerical history and solver statistics. The [solver guide](src/solvers/README.md) shows the different initialization calls. |
-| 5. Ask physical questions | `linkage_results%initialize(model, raw)` | Query positions, velocities, accelerations, forces, moments, energy and constraint errors by body, joint or element ID. |
+| 3. Prepare the state | `initialize_planar_state`, `initialize_spatial_state` | Build a model and obtain consistent positions and rates from joint-space inputs, with an explicit base pose and velocity for floating components. |
+| 4. Advance time | `solve_linkage` | Return mechanical history and solver statistics. The [solver guide](src/solvers/README.md) also shows advanced solver configuration. |
+| 5. Ask physical questions | `linkage_results` | Query positions, velocities, accelerations, forces, moments, energy and constraint errors by body, joint or element ID. |
 
 ### Conventions to know before changing the example
 
@@ -139,8 +142,10 @@ not need to assemble matrices or implement joint equations to get started.
   mass center. Use radians and consistent units, for example meters,
   kilograms and seconds. See [frames and joints](src/kernel/README.md)
   and [rotations and quaternions](src/kinematics/README.md).
-- **Initial state:** Supply all positions `q`, then all rates `v`, in
-  body order. Each planar body contributes `[x_cm,y_cm,theta]`. Each
+- **Initial state:** The joint-space initializers can construct `q` and `v`
+  from joint coordinates and speeds. When supplying body states directly, give
+  positions and rates in body order. Each planar body contributes
+  `[x_cm,y_cm,theta]`. Each
   spatial body contributes `[x_cm,y_cm,z_cm,qw,qx,qy,qz]` and matching
   rates, **not** three angular velocities. Start with closed joints,
   unit quaternions and rates consistent with the constraints and drives.
@@ -198,7 +203,7 @@ Add these options to the configure command as needed:
 | Option | Effect |
 | --- | --- |
 | `-DBUILD_SHARED_LIBS=ON` | Build shared libraries instead of static libraries. |
-| `-DBUILD_LINKAGE_EXAMPLES=ON` | Build the [four plotting programs](#reproducing-the-plots). |
+| `-DBUILD_LINKAGE_EXAMPLES=ON` | Build the [plotting programs](#reproducing-the-plots). |
 | `-DBUILD_LINKAGE_BENCHMARKS=ON` | Build the [timing and profiling program](benchmarks/README.md). |
 | `-DCMAKE_PREFIX_PATH=...` | Search existing installation prefixes for dependency packages. |
 
@@ -339,12 +344,58 @@ and [running the benchmarks](benchmarks/README.md) to check your model.
 
 | Program | What to look for |
 | --- | --- |
+| [Watt six-bar](#watt-six-bar-linkage) | Initialize a two-loop mechanism in joint space and solve with the simple interface. |
+| [Stewart platform](#stewart-platform) | Drive six linear actuators and observe the platform's six-component motion. |
 | [Planar four-bar](#planar-four-bar-linkage) | Follow one assembly branch through a crank revolution and plot the coupler path. |
 | [Conical pendulum](#spatial-conical-pendulum) | Recover the support force of a spherical joint in three dimensions. |
 | [Compliant arm](#two-link-arm-with-a-driven-shoulder-and-a-spring-damped-elbow) | Separate drive torque, spring torque, damping and bearing loads. |
 | [Pendulum solver comparison](#one-pendulum-two-integrators-bdf-and-variational) | Solve one model twice and distinguish phase error from constraint drift. |
 
 [Build the examples and reproduce the plots](#reproducing-the-plots).
+
+### Watt six-bar linkage
+
+The [Watt linkage example](examples/watt_linkage.f90) uses the simple
+interface for five moving links and two closed loops. Joint-angle guesses
+select the assembly shown below; one independent joint angle and speed
+determine its initial state. The example plots joint angles and the path of
+point F, and reports a pivot force and constraint drift.
+
+![Initial configuration of the Watt six-bar linkage](examples/images/watt_linkage.svg)
+
+Build and run the [examples](#reproducing-the-plots) to generate
+`watt_angles.png` and `watt_path.png`. The schematic shows the initial
+configuration, not the entire motion.
+
+![Watt linkage input and coupler angles](examples/images/watt_angles.png)
+![Watt linkage coupler midpoint path](examples/images/watt_path.png)
+
+### Stewart platform
+
+The [Stewart platform example](examples/stewart_platform.f90) drives a
+2 m diameter rigid platform using six ideal, massless linear actuators.
+The base has the same diameter; the platform starts 0.8 m above it, with
+each actuator approximately 1.053 m long. In the top view, the base mounts
+form pairs (1, 4), (3, 6), and (2, 5), while the platform mounts form
+pairs (1, 2), (3, 4), and (5, 6). Actuator numbers match the plots.
+
+![Stewart platform attachment layout and initial geometry](examples/images/stewart_platform.svg)
+
+Each actuator follows `L(t) = L0 + 0.01*(1 - cos(2*pi*f*t))` m, with
+frequencies of 0.11, 0.14, 0.18, 0.22, 0.26 and 0.30 Hz, respectively.
+The profiles start at rest and have a 20 mm peak-to-peak stroke. Over
+20 seconds they produce motion in all six coordinates. The example checks
+actuator tracking, constraint drift and the six-DOF actuator Jacobian at
+every output sample. The legs impose prescribed distance constraints;
+their inertia, actuator dynamics and physical collisions are not modeled.
+
+The first plot shows world position of the platform center of mass and
+roll, pitch and yaw of the platform relative to world axes, using an
+intrinsic z-y-x (yaw-pitch-roll) convention. The second shows actuator
+lengths measured from the computed poses, not just the input commands.
+
+![Stewart platform center-of-mass position and orientation](examples/images/stewart_motion.png)
+![Stewart platform actuator lengths](examples/images/stewart_actuators.png)
 
 ### One pendulum, two integrators: BDF and variational
 
@@ -654,15 +705,19 @@ using a single-configuration generator such as Ninja:
 
 ```sh
 cmake -S . -B build -G Ninja -DBUILD_LINKAGE_EXAMPLES=ON
-cmake --build build --target solver_comparison compliant_arm conical_pendulum planar_four_bar
+cmake --build build --target solver_comparison compliant_arm conical_pendulum planar_four_bar watt_linkage stewart_platform
 cd examples/images
 ../../build/examples/solver_comparison
 ../../build/examples/compliant_arm
 ../../build/examples/conical_pendulum
 ../../build/examples/planar_four_bar
+../../build/examples/watt_linkage
+../../build/examples/stewart_platform
 ```
 
 Each program writes PNGs in its working directory. The solver comparison
 produces `solver_comparison.png` and `solver_differences.png`. The arm produces
 `arm_motion.png`, `arm_torques.png` and `arm_reactions.png`. On Windows,
-the executables have the `.exe` extension.
+the executables have the `.exe` extension. The Watt example produces
+`watt_angles.png` and `watt_path.png`.
+The Stewart example produces `stewart_motion.png` and `stewart_actuators.png`.
