@@ -4,7 +4,8 @@ program watt_linkage
     !! A two-loop Watt six-bar with five moving links and seven pins.
     use iso_fortran_env, only : real64
     use linkage
-    use fplot_core, only : plot_2d, legend, GNUPLOT_TERMINAL_PNG, CLR_NAVY, CLR_TEAL
+    use fplot_core, only : plot_2d, legend, GNUPLOT_TERMINAL_PNG, CLR_NAVY, &
+        CLR_TEAL, LEGEND_CENTER, LEGEND_LEFT
     implicit none
     integer, parameter :: n = 201
     real(real64), parameter :: pi = acos(-1.0d0)
