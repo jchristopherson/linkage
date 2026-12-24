@@ -137,6 +137,63 @@ four-bar represented with four full spatial hinges has redundant rows.
 Use the planar reduction for that case. General spatial position assembly
 and redundant constraint resolution are not implemented.
 
+## Sparse BDF
+
+Use `configure_sparse_bdf` instead of `configure_planar_dae` or
+`configure_spatial_dae` to opt into a graph-colored Jacobian and custom
+direct Newton solver. The integrator is still DIFFEQ's adaptive `bdf`.
+For example, with a compiled `model`, consistent `q`, `v` and an output
+grid `times`:
+
+```fortran
+use iso_fortran_env, only : real64
+use linkage, only : sparse_linkage_dae, configure_sparse_bdf
+use diffeq, only : bdf, ode_callback_error, ode_results
+type(sparse_linkage_dae) :: dae
+type(bdf) :: solver
+type(ode_callback_error) :: err
+type(ode_results) :: raw
+real(real64), allocatable :: state(:)
+
+call configure_sparse_bdf(model, dae, solver)
+allocate(state(dae%get_state_count()), source=0.0d0)
+state(:2*size(q)) = [q,v]
+call dae%initialize_multipliers(times(1), state, args=model, err=err)
+if (err%error_flag /= 0) error stop "Initial load recovery failed"
+if (.not.dae%validate_initial_conditions(times(1), state, 1.0d-10, &
+    args=model)) error stop "Inconsistent initial conditions"
+call solver%set_absolute_tolerance(1.0d-7)
+call solver%set_relative_tolerance(1.0d-7)
+call solver%solve(dae, times, state, args=model, err=err)
+if (err%error_flag /= 0) error stop "Sparse BDF failed"
+raw = solver%get_ode_results()
+```
+
+Keep the same unmodified model as `args`. Reconfigure both objects if
+the model changes. `raw` retains the usual `[q,v,lambda,mu]` ordering and
+works with `linkage_results` without any permutation by the caller.
+
+The adapter colors columns of the **complete** stabilized GGL right-hand
+side. Columns with disjoint affected rows share a central difference pair.
+The pattern includes force elements, prescribed constraints and the
+neighboring accelerations entering each constraint. Callback evaluations
+must be repeatable at perturbed states. Internal differences are not
+individual integrator steps. DIFFEQ assembles the augmented CSR mass,
+including the changing quaternion inertia in spatial models.
+
+DIFFEQ passes `c*M-J` to the custom solver. It interleaves body coordinates
+and rates, then the paired multipliers, in graph order. Each new matrix
+gets pivoted band LU when `3*w+1 < N` for its actual half-bandwidth `w`
+and augmented order `N`; otherwise it gets dense LU. Repeated solves use
+the retained factors and check the true residual in original order.
+Wide graphs can still pay for many RHS evaluations even with dense LU.
+Graph setup and the physical GGL calculations still use dense arrays.
+Compare against standard dense BDF for small or highly connected systems.
+
+This adapter targets BDF, **not Rosenbrock**. DIFFEQ 3.7.0 sparse
+Rosenbrock requires constant mass and has no rank-revealing QR fallback.
+Use the standard dense adapter for spatial Rosenbrock.
+
 ## Prescribed motion
 
 Assign `motion` to a function returning `[position, speed, acceleration]`

@@ -49,6 +49,13 @@ DIFFEQ methods. The last uses a fixed step chosen by the user.
 
 ### Setting up and checking a solve
 
+**Rosenbrock limitation (DIFFEQ 3.7.0):** Use dense Rosenbrock for spatial
+linkages. Its sparse path requires a mass matrix constant in both time and
+state, whereas the spatial quaternion mass matrix changes with orientation.
+The planar mass matrix is constant and meets this requirement. Sparse
+Rosenbrock also lacks the dense solver's rank-revealing QR fallback.
+Installing a custom linear solver does not remove these restrictions.
+
 - **DIFFEQ:** Use `configure_planar_dae` or `configure_spatial_dae`, then
   initialize the multipliers and check the initial state. The stabilized
   GGL formulation has a singular mass matrix, so explicit Runge–Kutta
@@ -70,10 +77,16 @@ DIFFEQ methods. The last uses a fixed step chosen by the user.
 
 See the [five-integrator timing comparison](benchmarks/baseline.md#five-integrators-at-the-same-accuracy-target)
 for a wide hub and a narrow chain at the same sampled accuracy target.
-The remaining benchmarks compare linear solvers **within** the fixed-step
-variational integrator.
 
-The default `VI_AUTO` uses graph-ordered banded LU when the Newton system
+**BDF:** For long planar or spatial chains, try the opt-in
+[sparse BDF adapter](src/solvers/README.md#sparse-bdf). It groups Jacobian
+evaluations by connectivity and reorders the Newton system. In the
+[BDF comparison](benchmarks/baseline.md#bdf-dense-and-sparse-newton-solves),
+it was 3.08 times as fast as dense BDF on a 24-link planar chain and
+2.22 times as fast on a 16-link spatial chain. Dense BDF was faster on
+the eight-body hub. The standard DAE adapters still default to dense BDF.
+
+**Variational:** The default `VI_AUTO` uses graph-ordered banded LU when the Newton system
 has at least 40 unknowns and the band factors take less space than dense
 LU. Long chains and narrow loops benefit most. Use `VI_DENSE` to check a
 solution against dense LU and DIFFEQ reaction recovery, or `VI_BANDED`

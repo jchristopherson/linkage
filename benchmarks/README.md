@@ -3,7 +3,8 @@
 [Measured results](baseline.md) | [Solver settings](../src/solvers/README.md#linear-solvers-and-profiling)
 
 The [benchmark program](variational_benchmark.f90) compares five integrators
-in `integrators` mode. The `suite`, `single` and `batch` modes profile
+in `integrators` mode and three BDF paths in `bdf` mode.
+The `suite`, `single` and `batch` modes profile
 only LINKAGE's fixed-step variational integrator, comparing dense Newton
 LU and DIFFEQ reaction recovery with graph-ordered band LU for both tasks.
 
@@ -23,6 +24,7 @@ $env:MKL_DYNAMIC = 'FALSE'
 $env:OMP_NUM_THREADS = '1'
 $env:MKL_NUM_THREADS = '1'
 & $exe integrators
+& $exe bdf
 & $exe suite
 
 # One trajectory at a time: vary the library thread limit.
@@ -70,6 +72,24 @@ Report median wall time and the worst error including warm-up. Timing
 includes solver setup, initial multiplier recovery, integration and copying
 the result container. Model construction, reference runs, tuning, matrix
 conversion and checks are excluded. Operation profiling is off.
+
+## Comparing BDF linear solvers
+
+`bdf` uses the same two planar releases and adds the 24-body planar and
+8- and 16-body spatial open zigzags described below. All use the six
+output times and error metric above. Set both BDF tolerances to `1e-7`.
+Check each history against 128 variational substeps per interval after
+checking that 64 and 128 agree within `1e-7`. Each backend gets one
+warm-up and five timed runs, rotating execution order.
+
+- `dense`: standard GGL adapter and DIFFEQ's dense BDF.
+- `direct`: [sparse BDF adapter](../src/solvers/README.md#sparse-bdf)
+  with the custom solver cleared and `DIFFEQ_SPARSE_DIRECT` selected.
+- `graph`: the same sparse adapter with LINKAGE's custom pivoted LU.
+
+The sparse runs include graph construction. Comparing `direct` and
+`graph` holds the Jacobian and mass representation fixed. Comparing
+either against `dense` measures the whole sparse path, not LU alone.
 
 ## Variational workload and checks
 

@@ -51,6 +51,31 @@ Kennedy–Carpenter 4 were within about 1% of each other. These short,
 smooth releases include startup costs; they do not establish rankings
 for stiff drives, long trajectories or tighter error targets.
 
+## BDF: dense and sparse Newton solves
+
+All three columns use **DIFFEQ BDF** with absolute and relative tolerances
+of `1e-7`. Times are single-thread median milliseconds for six samples
+through 0.10 s, including setup and initial reactions. The two sparse
+columns use the same graph-colored GGL Jacobian. Only the last uses
+LINKAGE's custom Newton solver. See the [BDF protocol](README.md#comparing-bdf-linear-solvers).
+
+| Model | Bodies | Dense | Sparse direct | Custom graph | Dense / custom | Steps | Max scaled error |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Planar hub | 8 | 25.79 | 44.63 | 45.82 | 0.56x | 31 | 4.20e-6 |
+| Planar chain | 8 | 25.95 | 24.16 | 23.31 | 1.11x | 31 | 1.35e-6 |
+| Planar zigzag | 24 | 283.17 | 106.66 | 92.08 | 3.08x | 27 | 5.00e-6 |
+| Spatial zigzag | 8 | 330.29 | 323.21 | 289.85 | 1.14x | 27 | 5.69e-6 |
+| Spatial zigzag | 16 | 1381.40 | 843.88 | 623.28 | 2.22x | 29 | 1.25e-6 |
+
+Within each row all three paths took the same number of accepted steps
+and matched the refined reference to the reported precision. The error
+includes rates and both multiplier blocks. Dense BDF remains preferable
+on the hub: shared endpoints limit which columns can be perturbed together.
+On the 24-link planar chain, most of the improvement was already present
+with sparse direct. Switching from sparse direct to the custom solver
+reduced total time by another 14% there and 26% on the 16-link spatial
+chain. These are end-to-end differences, not isolated factorization times.
+
 ## Fixed-step variational integrator: backend comparison
 
 All tables from here onward profile **only `variational_integrator`**.
@@ -164,6 +189,4 @@ Batch timer resolution was 1 ms. Efficiency is speedup divided by workers.
 
 All concurrent histories agreed with the serial dense reference within
 `1.776e-15`. For sweeps, distribute trajectories first. These numbers do
-not predict gains for DIFFEQ BDF or Rosenbrock custom sparse solvers:
-their Jacobian construction, reuse and factorization costs need a separate
-comparison at matched trajectory accuracy.
+not measure BDF or Rosenbrock thread scaling.

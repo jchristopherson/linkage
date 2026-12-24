@@ -192,7 +192,7 @@ contains
     end function
 
 ! ------------------------------------------------------------------------------
-    subroutine element_connectivity(this, endpoints, adjacent)
+    subroutine element_connectivity(this, endpoints, adjacent, positions)
         !! Complete the Newton graph. A prescribed element adds a constraint
         !! row; a rate-dependent load can couple the two body tangent blocks.
         class(element_set), intent(in) :: this
@@ -201,6 +201,8 @@ contains
             !! Two body IDs per constraint, with motion rows last.
         logical, intent(inout) :: adjacent(:,:)
             !! Moving-body adjacency, excluding ground.
+        logical, intent(in) :: positions
+            !! Include position-dependent forces for a full DAE Jacobian.
         integer :: i, a, b, j
 
         do i = 1, this%element_count()
@@ -210,7 +212,8 @@ contains
                 if (c%row > 0) then
                     j = size(endpoints,2) - this%rows + c%row
                     endpoints(:,j) = [a,b]
-                else if (min(a,b) > 0 .and. (c%law%damping /= 0.0d0 &
+                else if (min(a,b) > 0 .and. (positions .or. &
+                    c%law%damping /= 0.0d0 &
                     .or. associated(c%law%command))) then
                     adjacent(a,b) = .true.
                     adjacent(b,a) = .true.

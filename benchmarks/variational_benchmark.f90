@@ -9,7 +9,7 @@ program variational_benchmark
     use linkage_elements, only : element_set
     use diffeq, only : ode_results, ode_integrator, ggl_container, &
         ode_callback_error, bdf, rosenbrock, kennedy_carpenter_4, &
-        kennedy_carpenter_5
+        kennedy_carpenter_5, DIFFEQ_SPARSE_DIRECT
     implicit none
     integer, parameter :: repeats = 5, jobs = 12
     real(real64), parameter :: times(3) = [0.0d0,0.008d0,0.016d0]
@@ -20,6 +20,15 @@ program variational_benchmark
 
     call get_command_argument(1, mode)
     print '(a)', compiler_version()
+    if (mode == "bdf") then
+        print '(a)', "case bodies backend steps ms scaled_error"
+        call race(.true.)
+        call race(.false.)
+        call chain(24,.false.,.false.)
+        call chain(8,.true.,.false.)
+        call chain(16,.true.,.false.)
+        stop
+    end if
     if (mode == "integrators") then
         call race(.true.)
         call race(.false.)
@@ -45,7 +54,7 @@ program variational_benchmark
     case ("batch")
         call chain(64, .false., .false.)
     case default
-        error stop "expected suite, single, batch or integrators"
+        error stop "expected suite, single, batch, integrators or bdf"
     end select
 contains
 ! ------------------------------------------------------------------------------
@@ -82,6 +91,10 @@ contains
         call assembly%initialize(bodies, edges, [rigid_pose()], &
             [0.0d0,-9.81d0,0.0d0])
         call model%initialize(assembly)
+        if (mode == "bdf") then
+            call compare_bdf(model,initial,merge("hub  ","chain",hub),nb)
+            return
+        end if
         call probe%solve(model, grid, initial, profile=p)
         if (p%method /= merge(VI_DENSE,VI_BANDED,hub)) &
             error stop "unexpected variational backend"
@@ -124,22 +137,67 @@ contains
     end function
 
 ! ------------------------------------------------------------------------------
-    subroutine run(model, initial, method, setting, result, seconds, steps)
+    subroutine compare_bdf(model,initial,label,nb)
+        !! Compare the same BDF tolerances and grid. The two sparse paths
+        !! share the colored Jacobian but not the numerical factorization.
+        class(element_set), intent(in) :: model
+        real(real64), intent(in) :: initial(:)
+        character(*), intent(in) :: label
+        integer, intent(in) :: nb
+        character(8), parameter :: names(3) = ["dense   ","direct  ","graph   "]
+        real(real64), allocatable :: reference(:,:), result(:,:)
+        real(real64) :: elapsed(repeats,3), seconds, worst(3)
+        integer :: i,j,k,steps(3)
+
+        call run(model,initial,vi,128.0d0,reference,seconds,steps(1))
+        call run(model,initial,vi,64.0d0,result,seconds,steps(1))
+        if (scaled_error(result,reference) > target/100) &
+            error stop "refine BDF reference"
+        worst = 0.0d0
+        do i = 0,repeats
+            do j = 1,3
+                k = 1+mod(i+j-1,3)
+                call run(model,initial,1,1.0d-7,result,seconds,steps(k),k)
+                worst(k) = max(worst(k),scaled_error(result,reference))
+                if (worst(k) > target) error stop "BDF missed target"
+                if (i > 0) elapsed(i,k) = seconds
+            end do
+        end do
+        do k = 1,3
+            print '(a,1x,i0,1x,a,1x,i0,1x,f12.4,1x,es11.4)', &
+                trim(label),nb,names(k),steps(k), &
+                1000*elapsed(median_index(elapsed(:,k)),k),worst(k)
+        end do
+    end subroutine
+
+! ------------------------------------------------------------------------------
+    subroutine run(model,initial,method,setting,result,seconds,steps,backend)
         !! Time a fresh solver including initialization and copying its
         !! results, but not conversion to a matrix or accuracy checks.
-        type(planar_mechanism), intent(in) :: model
+        class(element_set), intent(in) :: model
         real(real64), intent(in) :: initial(:), setting
         integer, intent(in) :: method
         real(real64), allocatable, intent(out) :: result(:,:)
         real(real64), intent(out) :: seconds
         integer, intent(out) :: steps
+        integer, intent(in), optional :: backend
         class(ode_integrator), allocatable :: adaptive
         type(variational_integrator) :: fixed
-        type(ggl_container) :: dae
+        class(ggl_container), allocatable :: dae
         type(ode_callback_error) :: err
         type(ode_results) :: raw
         real(real64), allocatable :: state(:)
         integer(int64) :: start, finish, rate
+        integer :: path, columns
+
+        path = 1
+        if (present(backend)) path = backend
+        select type (model)
+        type is (planar_mechanism)
+            columns = 1+2*(model%coordinate_count()+model%constraint_count())
+        type is (spatial_mechanism)
+            columns = 1+2*(model%coordinate_count()+model%constraint_count())
+        end select
 
         call system_clock(start,rate)
         if (method == vi) then
@@ -157,7 +215,29 @@ contains
             case (4)
                 allocate(kennedy_carpenter_5 :: adaptive)
             end select
-            call configure_planar_dae(model, dae)
+            if (path == 1) then
+                allocate(ggl_container :: dae)
+                select type (model)
+                type is (planar_mechanism)
+                    call configure_planar_dae(model,dae)
+                type is (spatial_mechanism)
+                    call configure_spatial_dae(model,dae)
+                end select
+            else
+                allocate(sparse_linkage_dae :: dae)
+                select type (dae)
+                type is (sparse_linkage_dae)
+                    select type (adaptive)
+                    type is (bdf)
+                        call configure_sparse_bdf(model,dae,adaptive)
+                        if (path == 2) then
+                            call adaptive%clear_custom_sparse_solver()
+                            call adaptive%set_sparse_solver( &
+                                DIFFEQ_SPARSE_DIRECT)
+                        end if
+                    end select
+                end select
+            end if
             allocate(state(dae%get_state_count()), source=0.0d0)
             state(:size(initial)) = initial
             call dae%initialize_multipliers(grid(1),state,args=model,err=err)
@@ -172,8 +252,7 @@ contains
         seconds = real(finish-start,real64)/rate
         steps = raw%statistics%successful_steps
         result = raw%to_matrix()
-        if (size(result,1) /= size(grid) .or. size(result,2) /= &
-            1+2*(model%coordinate_count()+model%constraint_count())) &
+        if (size(result,1) /= size(grid) .or. size(result,2) /= columns) &
             error stop "incomplete history"
         if (.not.all(ieee_is_finite(result))) error stop "nonfinite history"
         if (any(abs(result(:,1)-grid) > 1.0d-14)) error stop "wrong grid"
@@ -226,10 +305,18 @@ contains
         label = merge("3D","2D",spatial)//merge("-loop","-open",closed)
         if (spatial) then
             call space%initialize(assembly)
-            call compare(space, initial, label, nb)
+            if (mode == "bdf") then
+                call compare_bdf(space,initial,label,nb)
+            else
+                call compare(space, initial, label, nb)
+            end if
         else
             call plane%initialize(assembly)
-            call compare(plane, initial, label, nb)
+            if (mode == "bdf") then
+                call compare_bdf(plane,initial,label,nb)
+            else
+                call compare(plane, initial, label, nb)
+            end if
         end if
     end subroutine
 

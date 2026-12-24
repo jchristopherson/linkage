@@ -105,6 +105,10 @@ contains
         type(spatial_mechanism) :: model
         type(ggl_container) :: dae
         type(bdf) :: solver
+        type(sparse_linkage_dae) :: sparse
+        type(bdf) :: custom
+        real(real64), allocatable :: expected(:,:), actual(:,:)
+        integer :: sample
         type(ode_callback_error) :: err
         real(real64), allocatable, dimension(:) :: state
         real(real64), allocatable, dimension(:,:) :: drift
@@ -134,6 +138,24 @@ contains
         drift = history%constraint_error()
         call check_close("spatial drift", maxval(drift,dim=1), &
             [0.0d0,0.0d0], 1.0d-7)
+
+        ! Compare all algebraic variables as well as the trajectory. The
+        ! quaternion mass must be reevaluated as the orientation changes.
+        call configure_sparse_bdf(model,sparse,custom)
+        call sparse%initialize_multipliers(0.0d0,state,args=model,err=err)
+        if (err%error_flag /= 0) error stop "sparse spatial initialization"
+        call custom%set_absolute_tolerance(1.0d-9)
+        call custom%set_relative_tolerance(1.0d-9)
+        call custom%set_maximum_step_size(0.005d0)
+        call custom%solve(sparse,[0.0d0,0.05d0,0.1d0],state,args=model,err=err)
+        if (err%error_flag /= 0) error stop "sparse spatial BDF"
+        expected = solver%get_solution()
+        actual = custom%get_solution()
+        if (any(shape(expected) /= shape(actual))) error stop "sparse samples"
+        do sample = 1,size(actual,1)
+            call check_close("spatial sparse BDF",actual(sample,:), &
+                expected(sample,:),1.0d-7)
+        end do
     end subroutine
 
 ! ------------------------------------------------------------------------------

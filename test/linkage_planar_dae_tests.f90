@@ -238,8 +238,75 @@ program linkage_planar_dae_tests
     call translated_model%constraints(translated_q, g_offset)
     call check_close('large translation retains closure offset', &
         g_offset, [1.0d0, 0.0d0])
+    call check_sparse_bdf()
     call finish_tests()
 contains
+! ------------------------------------------------------------------------------
+    subroutine check_sparse_bdf()
+        !! A position-only spring crosses several pins. Its contribution to
+        !! neighboring acceleration rows must survive column coloring.
+        use linalg, only : csr_matrix, csr_to_dense
+        integer, parameter :: nb = 12, total = 10*nb
+        real(real64), parameter :: x(3) = [0.5d0,0.0d0,0.0d0]
+        real(real64), parameter :: grid(3) = [0.0d0,0.01d0,0.02d0]
+        type(rigid_body) :: links(nb)
+        type(joint) :: pins(nb)
+        type(force_element) :: spring(1)
+        type(mechanism) :: mechanism_data
+        type(planar_mechanism) :: chain
+        type(sparse_linkage_dae) :: sparse
+        type(ggl_container) :: dense
+        type(bdf) :: custom, reference
+        type(csr_matrix) :: jac
+        real(real64) :: initial(total),trial(total),plus(total),minus(total)
+        real(real64), allocatable :: matrix(:,:),actual(:,:),expected(:,:)
+        integer :: j
+
+        initial = 0.0d0
+        do j = 1,nb
+            links(j)%frames = [rigid_pose(-x),rigid_pose(x)]
+            pins(j) = joint(revolute_joint,j-1,j,merge(1,2,j==1),1)
+            initial(3*j-2) = j-0.5d0
+        end do
+        spring(1) = force_element(body_a=1,body_b=7,frame_a=1,frame_b=2, &
+            stiffness=2.0d0,rest=6.0d0)
+        call mechanism_data%initialize(links,pins,[rigid_pose()], &
+            [0.0d0,-9.81d0,0.0d0],spring)
+        call chain%initialize(mechanism_data)
+        call configure_planar_dae(chain,dense)
+        call configure_sparse_bdf(chain,sparse,custom)
+        if (.not.custom%has_custom_sparse_solver()) error stop "missing LU"
+        call sparse%initialize_multipliers(0.0d0,initial,args=chain,err=err)
+        if (err%error_flag /= 0) error stop "chain initialization"
+
+        ! Move off the straight pose and exercise nonzero lambda and mu.
+        trial = initial+[(0.1d0*sin(real(j,real64)),j=1,total)]
+        call sparse%compute_sparse_jacobian(0.0d0,trial,jac,args=chain,err=err)
+        if (err%error_flag /= 0) error stop "colored Jacobian"
+        matrix = csr_to_dense(jac)
+        do j = 1,total
+            trial(j) = trial(j)+h
+            call dense%compute_rhs(0.0d0,trial,plus,args=chain,err=err)
+            if (err%error_flag /= 0) error stop "positive perturbation"
+            trial(j) = trial(j)-2*h
+            call dense%compute_rhs(0.0d0,trial,minus,args=chain,err=err)
+            if (err%error_flag /= 0) error stop "negative perturbation"
+            trial(j) = trial(j)+h
+            call check_close("full GGL column",matrix(:,j), &
+                (plus-minus)/(2*h),1.0d-7)
+        end do
+        call reference%solve(dense,grid,initial,args=chain,err=err)
+        if (err%error_flag /= 0) error stop "dense chain"
+        call custom%solve(sparse,grid,initial,args=chain,err=err)
+        if (err%error_flag /= 0) error stop "sparse chain"
+        actual = custom%get_solution()
+        expected = reference%get_solution()
+        if (size(actual,1) /= size(grid)) error stop "sparse chain samples"
+        do j = 1,size(grid)
+            call check_close("chain BDF",actual(j,:),expected(j,:),1.0d-6)
+        end do
+    end subroutine
+
 ! ------------------------------------------------------------------------------
     subroutine check_pendulum_loads()
         !! A horizontal pendulum has mass 2, radius 1 and central inertia 3.

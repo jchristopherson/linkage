@@ -12,6 +12,7 @@ module linkage_step_system
     implicit none
     private
     public :: step_system
+    public :: model_graph, order_system
     public :: VI_DENSE
     public :: VI_BANDED
     public :: VI_AUTO
@@ -49,41 +50,16 @@ contains
             !! Initialized planar or spatial equations.
         integer, intent(in) :: n, m, method
             !! Coordinates, constraints and requested factorization.
-        integer :: ld, i, stride, nb, a, b
+        integer :: ld, stride
         integer, allocatable :: endpoints(:,:)
         logical, allocatable :: adjacent(:,:)
-        type(planar_revolute_joint) :: pin
 
         ld = n+m
         this%method = VI_DENSE
         this%bandwidth = ld-1
         ! Below the smallest profiled order, keep the dense reference path.
         if (method == VI_BANDED .or. (method == VI_AUTO .and. ld >= 40)) then
-            allocate(endpoints(2,m))
-            select type (model)
-            type is (planar_mechanism)
-                stride = 3
-                do i = 1, (m-model%motion_count())/2
-                    pin = model%get_joint(i)
-                    endpoints(1,2*i-1:2*i) = pin%body_a
-                    endpoints(2,2*i-1:2*i) = pin%body_b
-                end do
-            type is (spatial_mechanism)
-                stride = 7
-                call model%constraint_bodies(endpoints)
-            class default
-                error stop "step system: unsupported model"
-            end select
-            nb = n/stride
-            allocate(adjacent(nb,nb), source=.false.)
-            call model%element_connectivity(endpoints, adjacent)
-            do i = 1, m
-                a = endpoints(1,i)
-                b = endpoints(2,i)
-                if (min(a,b) == 0) cycle
-                adjacent(a,b) = .true.
-                adjacent(b,a) = .true.
-            end do
+            call model_graph(model,n,m,.false.,stride,endpoints,adjacent)
             allocate(this%permutation(ld))
             call order_system(adjacent, endpoints, stride, this%permutation, &
                 this%bandwidth)
@@ -94,6 +70,44 @@ contains
             end if
         end if
         allocate(this%pivots(n+m), this%factors(ld,n+m), this%work(n+m,1))
+    end subroutine
+
+! ------------------------------------------------------------------------------
+    subroutine model_graph(model,n,m,positions,stride,endpoints,adjacent)
+        !! Share physical topology between velocity-only and full tangents.
+        class(element_set), intent(in) :: model
+        integer, intent(in) :: n, m
+        logical, intent(in) :: positions
+        integer, intent(out) :: stride
+        integer, allocatable, intent(out) :: endpoints(:,:)
+        logical, allocatable, intent(out) :: adjacent(:,:)
+        integer :: i, a, b
+        type(planar_revolute_joint) :: pin
+
+        allocate(endpoints(2,m))
+        select type (model)
+        type is (planar_mechanism)
+            stride = 3
+            do i = 1, (m-model%motion_count())/2
+                pin = model%get_joint(i)
+                endpoints(1,2*i-1:2*i) = pin%body_a
+                endpoints(2,2*i-1:2*i) = pin%body_b
+            end do
+        type is (spatial_mechanism)
+            stride = 7
+            call model%constraint_bodies(endpoints)
+        class default
+            error stop "step system: unsupported model"
+        end select
+        allocate(adjacent(n/stride,n/stride),source=.false.)
+        call model%element_connectivity(endpoints,adjacent,positions)
+        do i = 1, m
+            a = endpoints(1,i)
+            b = endpoints(2,i)
+            if (min(a,b) == 0) cycle
+            adjacent(a,b) = .true.
+            adjacent(b,a) = .true.
+        end do
     end subroutine
 
 ! ------------------------------------------------------------------------------

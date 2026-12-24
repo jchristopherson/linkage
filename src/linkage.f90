@@ -11,6 +11,7 @@ module linkage
     use linkage_spatial
     use linkage_reactions
     use linkage_planar_dae
+    use linkage_sparse_bdf
     use linkage_solver_results
     use linkage_variational
 end module
