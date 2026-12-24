@@ -18,6 +18,7 @@ program linkage_planar_dae_tests
     type(planar_mechanism) :: translated_model
     type(ggl_container) :: dae
     type(bdf) :: integrator
+    type(variational_integrator) :: vi
     type(ode_callback_error) :: err
     type(ode_results) :: results
     type(linkage_results) :: history
@@ -185,6 +186,20 @@ program linkage_planar_dae_tests
         call check_close('integrated energy', &
             [energy(solution(i,2:10), solution(i,11:19))], &
             [initial_energy], 1.0d-6)
+    end do
+    ! Compare the closed loop against the BDF solution at identical times.
+    ! The variational solver reconstructs loads, not just the trajectory.
+    vi%substeps = 50
+    call vi%solve(model, solution(:,1), solution(1,2:), status)
+    if (status /= VI_SUCCESS) error stop "variational loop failure"
+    results = vi%get_ode_results()
+    call history%initialize(model, results)
+    drift = history%constraint_error()
+    call check_close("variational loop drift", maxval(drift,dim=1), &
+        [0.0d0,0.0d0], 1.0d-10)
+    do i = 1, 3
+        call check_close("four-bar motion and force multipliers", &
+            results%selected_state(i), solution(i,2:), 1.0d-5)
     end do
     bodies(1)%mass = 2.0d0
     bodies(1)%center_of_mass = [1.0d0, 0.0d0, 2.0d0]

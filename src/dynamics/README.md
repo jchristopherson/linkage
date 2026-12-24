@@ -99,6 +99,20 @@ the norm multiplier, not by a joint. The rotational right-hand side includes
 `-2 E^T (omega x J omega)` in body coordinates. Physical energy excludes the
 auxiliary radial term.
 
+### Discrete rotational momentum
+
+The [variational integrator](../solvers/README.md#fixed-step-variational-integration)
+uses the same unit quaternions and central inertias. For successive
+quaternions `p` and `r`, let `w = (r-p)/h` be the chord velocity. The
+rotational kinetic action over the step is `2 h (E(p)w)^T J (E(p)w)`.
+Since `E(p)r = -E(r)p`, its negative starting derivative and positive
+ending derivative are respectively `4 E(r)^T J E(p)w` and
+`4 E(p)^T J E(p)w`. `discrete_momentum` evaluates these expressions and
+the starting momentum's derivative with respect to `w` for Newton's method.
+The rotational action has no radial inertia. Its derivatives already account
+for gyroscopic motion, so the endpoint loads use `external_force` (gravity
+and elements), **not** the GGL force with its additional Euler term.
+
 ## Joint reactions
 
 Spatial reactions come from virtual work on the selected side using that

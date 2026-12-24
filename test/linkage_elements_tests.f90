@@ -161,6 +161,7 @@ contains
         type(spatial_mechanism) :: space
         type(ggl_container) :: dae
         type(linkage_results) :: history
+        type(variational_integrator) :: vi
         type(quaternion) :: p
         real(real64) :: angle(3), speed(3), applied(3)
         real(real64), allocatable, dimension(:,:) :: acc, moments
@@ -199,6 +200,22 @@ contains
             [2.0d0,2.0d0,2.0d0], 1.0d-7)
         moments = history%joint_moment_history(1)
         call check_close("ideal bearing", maxval(abs(moments),dim=1), zero)
+
+        ! A prescribed angle determines the trajectory exactly. Both
+        ! solvers should recover the same instantaneous drive effort.
+        vi%substeps = 4
+        if (spatial) then
+            call vi%solve(space, times, [zero,p%to_array(),zero, &
+                quaternion_rate(p,z)])
+            call history%initialize(space, vi%get_ode_results())
+        else
+            call vi%solve(plane, times, [z,z])
+            call history%initialize(plane, vi%get_ode_results())
+        end if
+        call check_close("variational drive tracking", history%joint_angle(1), &
+            angle, 1.0d-10)
+        call check_close("variational drive torque", &
+            history%element_effort(2), 2.0d0-applied, 1.0d-9)
     end subroutine
 
 ! ------------------------------------------------------------------------------

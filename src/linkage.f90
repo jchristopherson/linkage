@@ -12,4 +12,5 @@ module linkage
     use linkage_reactions
     use linkage_planar_dae
     use linkage_solver_results
+    use linkage_variational
 end module

@@ -1,4 +1,4 @@
-# DAE adapters
+# Integration and mechanical results
 
 ## Planar dynamics
 
@@ -52,8 +52,7 @@ solution points and rejected-step, evaluation, and factorization statistics.
 Inspect solver status and verify constraint drift for the intended application.
 The adapter supplies analytic constraint derivatives; diffeq's GGL container
 does not accept its AD force callbacks and uses finite differences for the
-augmented Jacobian unless a complete Jacobian is supplied. A variational solver
-and adaptive variational stepping remain future work.
+augmented Jacobian unless a complete Jacobian is supplied.
 
 ## Spatial dynamics
 
@@ -208,10 +207,133 @@ length profile. Do not prescribe a coordinate already fixed by other rows.
 Motion callbacks have the same [lifetime requirements](../dynamics/README.md#force-elements)
 as motor commands.
 
+## Fixed-step variational integration
+
+Use `variational_integrator` with the same `planar_mechanism` or
+`spatial_mechanism` as the DAE adapters. Pass the model directly; no DAE
+setup or multiplier initialization is needed. The solver accepts `[q,v]`
+or a full `[q,v,lambda,mu]` state. It recomputes the multiplier blocks and
+does not modify the input. Positions and velocities must already satisfy
+the joint, quaternion and prescribed-motion constraints.
+
+The [pendulum comparison](../../examples/solver_comparison.f90) runs BDF
+and the variational integrator on one model. Its
+[results discussion](../../README.md#constraint-drift-and-phase-drift)
+compares pin constraint residuals with the timing of successive swings.
+
+This example releases a unit-inertia rotor from one radian with a torsional
+spring of 4 N·m/rad. The analytical angle is `cos(2*t)`. The solver stores
+three samples but takes 40 integration steps. At one second the angle
+should be close to −0.416 rad and total energy close to 2 J.
+
+```fortran
+program spring_rotor
+    use iso_fortran_env, only : real64
+    use linkage
+    use diffeq, only : ode_results_statistics
+    implicit none
+    type(rigid_body) :: body(1)
+    type(mechanism) :: assembly
+    type(planar_mechanism) :: model
+    type(variational_integrator) :: solver
+    type(linkage_results) :: history
+    type(ode_results_statistics) :: stats
+    real(real64), parameter :: zero(3) = 0.0d0
+    real(real64) :: q(3), v(3)
+    integer :: status
+
+    ! Pin the mass center to ground. The spring is relaxed at zero angle.
+    body(1)%frames = [rigid_pose()]
+    call assembly%initialize( &
+        body, &
+        [joint(revolute_joint,0,1)], &
+        [rigid_pose()], &
+        zero, &
+        [force_element(hinge=1, stiffness=4.0d0)] &
+    )
+    call model%initialize(assembly)
+    q = [0.0d0,0.0d0,1.0d0]
+    v = zero
+
+    ! Each half-second interval contains twenty 0.025 s steps.
+    solver%substeps = 20
+    call solver%solve(model, [0.0d0,0.5d0,1.0d0], [q,v], status)
+    if (status /= VI_SUCCESS) error stop "Variational step failed"
+    call history%initialize(model, solver%get_ode_results())
+    stats = history%statistics()
+    print *, stats%successful_steps
+    print *, history%joint_angle(1)
+    print *, history%kinetic_energy() + history%potential_energy()
+end program
+```
+
+### Choosing the grid
+
+Use at least two strictly increasing, uniformly spaced output times.
+`substeps` defaults to one. The fixed step is the output spacing divided
+by `substeps`. There is no interpolation or automatic step rejection and
+retry. Double `substeps` and compare trajectories and loads at the same
+times. For smooth, resolved motion, halving the step should reduce the
+leading error by about four. The Newton tolerance controls equation
+residuals, not the integration error.
+
+Choose steps small enough to resolve spring oscillations, motor commands
+and rotations. Spatial steps with a body rotation of 90° or more on the
+local quaternion branch are rejected. This check cannot detect a missed
+full turn in a sampled drive. Avoid crossing a discontinuity or a singular
+configuration in one step. The method does not guarantee exact energy
+conservation, and forcing, damping or prescribed motion can change energy.
+
+### Method and reactions
+
+The implementation follows the maximal-coordinate approach of
+[Brüdigam et al. (2023)](https://doi.org/10.1007/s11044-023-09949-x).
+It uses a symmetric discrete kinetic action with half-step endpoint loads,
+not the paper's graph factorization. In the planar case the update reduces
+to constrained velocity Verlet (RATTLE). In space the
+[quaternion momentum map](../dynamics/README.md#discrete-rotational-momentum)
+replaces the constant rotational mass. Both use two dense Newton solves:
+
+1. Find the chord velocity and starting constraint impulse that give a
+   closed pose at the next time, including all prescribed targets.
+2. Recover physical endpoint velocity and the ending impulse so that
+   `Gv + g_t = 0`. Damping and speed-dependent motor loads are evaluated
+   implicitly. Only their velocity derivatives use finite differences.
+
+Step impulses are internal. At each stored sample, DIFFEQ's GGL multiplier
+initializer solves the continuous acceleration balance for instantaneous
+`lambda` and the kinematic correction `mu`. This makes the same joint and
+actuator load queries available as for the DAE solvers. Neither multiplier
+is fed into the next variational step.
+
+### Diagnostics and failures
+
+`solver%tolerance` defaults to `1e-11` (absolute maximum residual of
+momentum and unscaled constraints); `solver%max_iterations` defaults to
+15 Newton updates per stage. Use consistent units and well-scaled models.
+With the optional `status` argument, inspect the return code before using
+the result. Without it, a failed solve issues `error stop`.
+
+| Status | Meaning |
+| --- | --- |
+| `VI_SUCCESS` | All requested samples were stored. |
+| `VI_INVALID_INPUT` | Invalid model dimensions, grid, settings or state layout. |
+| `VI_INCONSISTENT_STATE` | Initial position or velocity constraints failed. |
+| `VI_SINGULAR` | A Newton system could not be solved. Check constraint independence. |
+| `VI_NO_CONVERGENCE` | A step failed to converge or left the local rotation branch. Try more substeps. |
+| `VI_LOAD_FAILURE` | Instantaneous multiplier recovery failed. Check constraint rank. |
+
+Each solve clears the preceding result. On failure `get_ode_results()`
+retains only completed output samples, possibly none. Model validation
+errors such as coincident axial mounts still follow the model's `error stop`
+contract. Statistics count completed and failed internal steps, external
+load evaluations (including finite differences), Newton matrices and LU
+factorizations. They exclude initial validation and sample load recovery.
+
 ## Mechanical results
 
 `linkage_results` takes a snapshot of the same planar or spatial model and the
-`ode_results` returned by a successful solve. Add these declarations to
+`ode_results` returned by either integration method. Add these declarations to
 the planar four-bar example:
 
 ```fortran

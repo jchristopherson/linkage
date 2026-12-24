@@ -35,6 +35,8 @@ module linkage_spatial
         procedure :: jacobian
         procedure :: curvature
         procedure :: mass_matrix
+        procedure :: discrete_momentum
+        procedure :: external_force
         procedure :: applied_force
         procedure :: acceleration
         procedure :: joint_load
@@ -302,8 +304,61 @@ contains
     end subroutine
 
 ! ------------------------------------------------------------------------------
-    subroutine applied_force(this, q, v, force, t)
-        !! Gravity, elements and Euler gyroscopic term, excluding reactions.
+    subroutine discrete_momentum(this, q, w, h, momentum, tangent)
+        !! Endpoint derivative of the discrete kinetic action. For a chord
+        !! w = (q_new - q)/h, pass h for -D1 and zero for D2. In contrast
+        !! to the GGL mass matrix, no artificial radial inertia is needed.
+        class(spatial_mechanism), intent(in) :: this
+            !! Initialized model.
+        real(real64), intent(in), dimension(:) :: q
+            !! Starting pose.
+        real(real64), intent(in), dimension(:) :: w
+            !! Chord velocity, not the physical tangent velocity.
+        real(real64), intent(in) :: h
+            !! Step for the left momentum; zero for the right momentum.
+        real(real64), intent(out), dimension(:) :: momentum
+            !! Generalized momentum before constraint impulses.
+        real(real64), intent(out), optional, dimension(:,:) :: tangent
+            !! Derivative with respect to w at fixed starting pose.
+        real(real64) :: e(3,4), b(3,4), je(3,4), spin(3), unit(4)
+        integer :: i, j, k
+
+        call check_state(this, q)
+        if (size(w) /= size(q) .or. size(momentum) /= size(q)) &
+            error stop "spatial: discrete momentum size"
+        if (present(tangent)) then
+            if (any(shape(tangent) /= size(q))) &
+                error stop "spatial: momentum derivative size"
+            tangent = 0.0d0
+        end if
+        do i = 1, size(this%bodies)
+            k = 7*i
+            momentum(k-6:k-4) = this%bodies(i)%mass*w(k-6:k-4)
+            ! E(p)w = -E(w)p. Differentiating the squared relative
+            ! quaternion vector therefore uses the opposite endpoint map.
+            e = rate_map(q(k-3:k))
+            b = e + h*rate_map(w(k-3:k))
+            je = 4.0d0*matmul(this%bodies(i)%inertia, e)
+            spin = matmul(je, w(k-3:k))
+            momentum(k-3:k) = matmul(spin, b)
+            if (.not.present(tangent)) cycle
+            do j = k-6, k-4
+                tangent(j,j) = this%bodies(i)%mass
+            end do
+            tangent(k-3:k,k-3:k) = matmul(transpose(b), je)
+            do j = 1, 4
+                unit = 0.0d0
+                unit(j) = 1.0d0
+                tangent(k-3:k,k-4+j) = tangent(k-3:k,k-4+j) + &
+                    h*matmul(spin, rate_map(unit))
+            end do
+        end do
+    end subroutine
+
+! ------------------------------------------------------------------------------
+    subroutine external_force(this, q, v, force, t)
+        !! Gravity and applied elements only. The discrete rotational
+        !! momentum already accounts for gyroscopic effects.
         !! Invalid poses, rates or sizes cause error stop.
         class(spatial_mechanism), intent(in) :: this
             !! Initialized model.
@@ -315,23 +370,43 @@ contains
             !! Generalized momentum right-hand side, size(q).
         real(real64), intent(in), optional :: t
             !! Motor command time, default zero.
-        real(real64) :: e(3,4), omega(3), momentum(3)
         integer :: i, k
 
         call check_state(this, q)
         if (size(v) /= size(q) .or. size(force) /= size(q)) &
             error stop "spatial: force dimensions"
         if (.not.all(ieee_is_finite(v))) error stop "spatial: nonfinite rates"
+        force = 0.0d0
         do i = 1, size(this%bodies)
             k = 7*i
             force(k-6:k-4) = this%bodies(i)%mass*this%gravity
+        end do
+        call this%add_loads(q, v, force, t)
+    end subroutine
+
+! ------------------------------------------------------------------------------
+    subroutine applied_force(this, q, v, force, t)
+        !! GGL right-hand side including the Euler gyroscopic term.
+        class(spatial_mechanism), intent(in) :: this
+            !! Initialized spatial model.
+        real(real64), intent(in), dimension(:) :: q, v
+            !! Poses and physical rates.
+        real(real64), intent(out), dimension(:) :: force
+            !! Generalized force excluding constraint reactions.
+        real(real64), intent(in), optional :: t
+            !! Motor command time, default zero.
+        real(real64) :: e(3,4), omega(3), momentum(3)
+        integer :: i, k
+
+        call this%external_force(q, v, force, t)
+        do i = 1, size(this%bodies)
+            k = 7*i
             e = rate_map(q(k-3:k))
             omega = 2.0d0*matmul(e, v(k-3:k))
             momentum = matmul(this%bodies(i)%inertia, omega)
-            force(k-3:k) = -2.0d0*matmul(transpose(e), &
+            force(k-3:k) = force(k-3:k) - 2.0d0*matmul(transpose(e), &
                 matmul(to_skew_symmetric(omega), momentum))
         end do
-        call this%add_loads(q, v, force, t)
     end subroutine
 
 ! ------------------------------------------------------------------------------

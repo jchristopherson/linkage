@@ -72,6 +72,7 @@ module linkage_elements
         procedure :: compile_elements
         procedure :: reduce_elements
         procedure :: motion_count
+        procedure :: velocity_dependent
         procedure :: element_count
         procedure :: motion_rows
         procedure :: time_derivatives
@@ -187,6 +188,22 @@ contains
             !! Compiled equations.
         n = 0
         if (allocated(this%items)) n = size(this%items)
+    end function
+
+! ------------------------------------------------------------------------------
+    logical function velocity_dependent(this) result(active)
+        !! Only dampers and user motor laws can depend on endpoint rates.
+        class(element_set), intent(in) :: this
+            !! Compiled equations.
+        integer :: i
+
+        active = .true.
+        do i = 1, this%element_count()
+            associate (a => this%items(i)%law)
+                if (a%damping /= 0.0d0 .or. associated(a%command)) return
+            end associate
+        end do
+        active = .false.
     end function
 
 ! ------------------------------------------------------------------------------

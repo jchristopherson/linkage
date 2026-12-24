@@ -5,8 +5,8 @@
 - [kinematics](kinematics/README.md) contains quaternion and rotation utilities.
 - [dynamics](dynamics/README.md) assembles spatial constraints and inertia,
   evaluates shared force elements and motion profiles, and recovers reactions.
-- [solvers](solvers/README.md) adapts planar and spatial models to diffeq's
-  stabilized index-1 GGL formulation and exposes mechanical results.
+- [solvers](solvers/README.md) provides DIFFEQ GGL adapters, a fixed-step
+  variational integrator and a common mechanical results interface.
 
 All public linkage facilities are also available through `use linkage`:
 
@@ -23,4 +23,4 @@ point = pose%point_position([1.0d0, 0.0d0, 0.0d0])
 Use the planar reduction for planar pin linkages, especially where the full
 spatial constraints would be redundant. Use the spatial adapter for general
 3D joints with independent rows. Both accept the same optional `elements`
-array on the physical mechanism. The variational integrator remains future work.
+array on the physical mechanism, regardless of the integration method.
