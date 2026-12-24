@@ -125,7 +125,7 @@ backend code means no more specific backend error was returned. The default BDF 
 absolute and relative tolerances of `1e-9`, configurable with the
 `absolute_tolerance` and `relative_tolerance` arguments; it checks initial
 position and velocity residuals against an absolute `1e-9`. Select
-`method=LINKAGE_VARIATIONAL` and optionally `substeps=` for fixed-step
+`method=LINKAGE_METHOD_VARIATIONAL` and optionally `substeps=` for fixed-step
 integration; its output times must be uniformly spaced. Both methods return
 exactly the requested samples, including for a two-point grid. They require
 consistent initial states and independent constraints. For detailed tuning

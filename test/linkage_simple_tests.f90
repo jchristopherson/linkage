@@ -39,11 +39,11 @@ program linkage_simple_tests
     if (result%code /= SOLVE_SUCCESS) error stop "two-point BDF"
     call check_close("two-point times", history%time(), t([1,3]), 1.0d-12)
     call solve_linkage(model, t, q, v, history, result, &
-        method=LINKAGE_VARIATIONAL, substeps=2)
+        method=LINKAGE_METHOD_VARIATIONAL, substeps=2)
     if (result%code /= SOLVE_SUCCESS) error stop "simple variational"
     call check_close("variational times", history%time(), t)
     call solve_linkage(model, [0.0d0,0.05d0,0.11d0], q, v, history, &
-        result, method=LINKAGE_VARIATIONAL)
+        result, method=LINKAGE_METHOD_VARIATIONAL)
     if (result%code /= SOLVE_INVALID_INPUT .or. history%count() /= 0) &
         error stop "nonuniform variational grid"
     call solve_linkage(model, t, q, v+1.0d0, history, result)
@@ -247,7 +247,7 @@ contains
         call check_close("spatial rotation", pose(3,4:7), &
             [cos(0.005d0),0.0d0,0.0d0,sin(0.005d0)], 1.0d-6)
         call solve_linkage(spatial, [0.0d0,0.05d0,0.1d0], &
-            position, velocity, samples, code, method=LINKAGE_VARIATIONAL)
+            position, velocity, samples, code, method=LINKAGE_METHOD_VARIATIONAL)
         if (code%code /= SOLVE_SUCCESS) error stop "spatial simple variational"
         pose = samples%body_position(1)
         call check_close("spatial variational rotation", pose(3,4:7), &

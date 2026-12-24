@@ -15,11 +15,11 @@ module linkage_simple_solver
     implicit none
     private
     public :: solve_linkage, linkage_solve_status
-    public :: LINKAGE_BDF, LINKAGE_VARIATIONAL
+    public :: LINKAGE_BDF, LINKAGE_METHOD_VARIATIONAL
     public :: SOLVE_SUCCESS, SOLVE_INVALID_INPUT, SOLVE_INCONSISTENT
     public :: SOLVE_INITIALIZATION_FAILED, SOLVE_INTEGRATION_FAILED
 
-    integer, parameter :: LINKAGE_BDF = 1, LINKAGE_VARIATIONAL = 2
+    integer, parameter :: LINKAGE_BDF = 1, LINKAGE_METHOD_VARIATIONAL = 2
     integer, parameter :: SOLVE_SUCCESS = 0, SOLVE_INVALID_INPUT = 1
     integer, parameter :: SOLVE_INCONSISTENT = 2
     integer, parameter :: SOLVE_INITIALIZATION_FAILED = 3
@@ -56,7 +56,7 @@ contains
         status%code = SOLVE_INVALID_INPUT
         choice = LINKAGE_BDF
         if (present(method)) choice = method
-        if (choice /= LINKAGE_BDF .and. choice /= LINKAGE_VARIATIONAL) return
+        if (choice /= LINKAGE_BDF .and. choice /= LINKAGE_METHOD_VARIATIONAL) return
         if (size(times) < 2) return
         if (.not.all(ieee_is_finite(times)) .or. &
             .not.all(ieee_is_finite(q)) .or. .not.all(ieee_is_finite(v))) return
@@ -81,7 +81,7 @@ contains
                 if (norm2(q(i-3:i)) < sqrt(epsilon(1.0d0))) return
             end do
         end select
-        if (choice == LINKAGE_VARIATIONAL) then
+        if (choice == LINKAGE_METHOD_VARIATIONAL) then
             if (present(absolute_tolerance) .or. present(relative_tolerance)) return
             if (present(substeps)) then
                 if (substeps < 1) return
