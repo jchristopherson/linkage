@@ -608,6 +608,12 @@ The example defines two frames per link and two ground pivots, connects
 them with four revolute joints, then calls `model%initialize(assembly)` to
 obtain the planar equations.
 
+![Four-bar linkage at zero crank angle, with the fixed pivots, link lengths, crank direction and dashed path of the coupler midpoint P](examples/images/four_bar_layout.svg)
+
+The fixed span between the pivots is the fourth bar. Point **P** is the
+coupler midpoint, not a joint. Its coordinates `q(4:5)` trace the dashed
+curve over one crank revolution.
+
 Starting with the crank pointing right and the coupler above the ground
 line, the example solves for the other eight coordinates at each degree of
 crank rotation. Each solution becomes the starting estimate for the next:

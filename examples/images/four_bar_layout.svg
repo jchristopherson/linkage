@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="520"
+     viewBox="0 0 1040 520" role="img" aria-labelledby="title desc">
+  <title id="title">Planar four-bar linkage at zero crank angle</title>
+  <desc id="desc">The fixed pivots are four meters apart. The one-meter
+    crank points right and rotates counterclockwise at 30 rpm. The three-meter
+    coupler and rocker meet above the base. The dashed curve shows the path
+    of the coupler midpoint P over one revolution.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4"
+            orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M0 0 8 4 0 8Z" fill="#40566b"/>
+    </marker>
+    <marker id="turn" markerWidth="12" markerHeight="12" refX="10" refY="6"
+            orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 12 6 0 12Z" fill="#be500e"/>
+    </marker>
+    <pattern id="hatch" width="9" height="9" patternUnits="userSpaceOnUse">
+      <path d="M0 9 9 0" stroke="#8396a8" stroke-width="2"/>
+    </pattern>
+    <g id="support">
+      <path d="M0 0 -34 43H34Z" fill="#d6e0ea" stroke="#40566b" stroke-width="2"/>
+      <path d="M-46 43H46V56H-46Z" fill="url(#hatch)"/>
+      <path d="M-46 43H46" stroke="#40566b" stroke-width="3"/>
+    </g>
+    <g id="pin">
+      <circle r="20" fill="#fff" stroke="#173550" stroke-width="4"/>
+      <circle r="7" fill="#173550"/>
+    </g>
+  </defs>
+  <rect width="1040" height="520" rx="20" fill="#f7fafc"/>
+  <g font-family="Segoe UI, Arial, sans-serif" fill="#173550" font-size="19">
+    <text x="36" y="44" font-size="25" font-weight="700">Planar four-bar linkage</text>
+    <text x="36" y="72" fill="#50667b">Crank-rocker · starting position</text>
+    <g stroke="#40566b" fill="none" stroke-width="2" marker-end="url(#arrow)">
+      <path d="M210 400V128"/>
+      <path d="M210 400H954"/>
+    </g>
+    <text x="186" y="132" font-style="italic">y</text>
+    <text x="966" y="407" font-style="italic">x</text>
+    <use href="#support" x="210" y="400"/>
+    <use href="#support" x="710" y="400"/>
+    <!-- Upper assembly, 125 pixels per meter; midpoint samples every 15 degrees. -->
+    <path d="M428.8 237.6 Q439.3 214.8 440.3 205.4
+             T437.6 189 Q433.9 182 425.9 177.7
+             Q417.9 173.3 406.5 172 T381.6 172.4 T353.6 179.1 T325.1 192
+             T298.4 210.4 T275.3 233 T257.4 258.1 T245.6 283.7 T240.1 308
+             T240.9 329.2 T247.3 346.2 T258.6 357.9 T273.8 363.8 T292.2 363.4
+             T313 356.7 T334.7 343.7 T357.3 325.2 T379.9 302.2 T401.5 276.5
+             Q411.8 263.3 428.8 237.6Z"
+          fill="none" stroke="#7653a3" stroke-width="3" stroke-dasharray="8 6"/>
+    <g stroke-linecap="round" stroke-width="36">
+      <path d="M210 400H335" stroke="#1d496e"/>
+      <path d="M335 400 522.5 75.24" stroke="#087771"/>
+      <path d="M522.5 75.24 710 400" stroke="#1d496e"/>
+    </g>
+    <g fill="#fff" font-weight="600" text-anchor="middle">
+      <text x="272.5" y="407">1 m</text>
+      <text transform="translate(475.6 156.4) rotate(-60)" y="7">Coupler</text>
+      <text transform="translate(381.9 318.8) rotate(-60)" y="7">3 m</text>
+      <text transform="translate(616.25 237.62) rotate(60)" y="7">Rocker · 3 m</text>
+    </g>
+    <use href="#pin" x="210" y="400"/>
+    <use href="#pin" x="335" y="400"/>
+    <use href="#pin" x="522.5" y="75.24"/>
+    <use href="#pin" x="710" y="400"/>
+    <circle cx="428.75" cy="237.62" r="11" fill="#7653a3" stroke="#fff" stroke-width="4"/>
+    <path d="M438 246 500 292H522" fill="none" stroke="#7653a3" stroke-width="2"/>
+    <g text-anchor="middle">
+      <text x="522" y="322" font-weight="700">Coupler midpoint P</text>
+      <text x="522" y="349" fill="#50667b">Start: (1.75, 1.30) m</text>
+    </g>
+    <path d="M722 176H775" stroke="#7653a3" stroke-width="3" stroke-dasharray="8 6"/>
+    <text x="788" y="182" fill="#7653a3" font-weight="600">Path of P</text>
+    <text x="788" y="209" fill="#50667b">One turn · 2 s</text>
+    <path d="M228 336.5A66 66 0 0 0 144 400" fill="none" stroke="#be500e"
+          stroke-width="3.5" marker-end="url(#turn)"/>
+    <g fill="#a84009" font-weight="600">
+      <text x="40" y="306">Crank</text>
+      <text x="40" y="332">30 rpm</text>
+    </g>
+    <g text-anchor="middle">
+      <text x="210" y="487">Fixed pivot (0, 0)</text>
+      <text x="710" y="487">Fixed pivot (4, 0)</text>
+      <path d="M264 443H656" stroke="#40566b" stroke-width="2"
+            marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+      <text x="460" y="474" font-weight="600">Ground · 4 m</text>
+    </g>
+  </g>
+</svg>
