@@ -137,6 +137,10 @@ jobs:
             CMAKE_OPTIONS+=( -G "MinGW Makefiles" -DBLA_VENDOR=OpenBLAS "-DCMAKE_PREFIX_PATH=$MSYS2_PREFIX" )
           elif [ "${{ runner.os }}" = "Windows" ]; then
             CMAKE_OPTIONS+=( -G Ninja -DBLA_VENDOR=Intel10_64lp )
+            if [ "${{ matrix.shared }}" = "true" ]; then
+              # IPO objects cannot be inspected for automatic DLL exports.
+              CMAKE_OPTIONS+=( -DAUTODIFF_ENABLE_IPO=OFF )
+            fi
           fi
           cmake "${CMAKE_OPTIONS[@]}" | tee "$RUNNER_TEMP/linkage-configure.log"
           if [ "${{ runner.os }}" = "Windows" ] && [ "${{ matrix.compiler }}" = "intel" ]; then
