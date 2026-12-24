@@ -107,9 +107,22 @@ jobs:
             brew install openblas
           fi
 
+      - name: Install oneMKL (Windows Intel)
+        if: runner.os == 'Windows' && matrix.compiler == 'intel'
+        shell: pwsh
+        run: |
+          python -m venv "$env:RUNNER_TEMP\mkl"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$env:RUNNER_TEMP\mkl\Scripts\python.exe" -m pip install "mkl-devel==2026.0.0"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $mklRoot = "$env:RUNNER_TEMP\mkl\Library"
+          "MKLROOT=$mklRoot" >> $env:GITHUB_ENV
+          "$mklRoot\bin" >> $env:GITHUB_PATH
+
       - name: Configure CMake
         shell: bash
         run: |
+          set -o pipefail
           CMAKE_OPTIONS=(
             -S .
             -B build
@@ -123,9 +136,16 @@ jobs:
             MSYS2_PREFIX="${MSYS2_LOCATION//\\//}/ucrt64"
             CMAKE_OPTIONS+=( -G "MinGW Makefiles" -DBLA_VENDOR=OpenBLAS "-DCMAKE_PREFIX_PATH=$MSYS2_PREFIX" )
           elif [ "${{ runner.os }}" = "Windows" ]; then
-            CMAKE_OPTIONS+=( -G Ninja )
+            CMAKE_OPTIONS+=( -G Ninja -DBLA_VENDOR=Intel10_64lp )
           fi
-          cmake "${CMAKE_OPTIONS[@]}"
+          cmake "${CMAKE_OPTIONS[@]}" | tee "$RUNNER_TEMP/linkage-configure.log"
+          if [ "${{ runner.os }}" = "Windows" ] && [ "${{ matrix.compiler }}" = "intel" ]; then
+            grep -Fx -- "-- LINALG uses oneMKL for BLAS: TRUE" "$RUNNER_TEMP/linkage-configure.log"
+            if grep -Fq "BLAS/LAPACK could not be found" "$RUNNER_TEMP/linkage-configure.log"; then
+              echo "MKL BLAS/LAPACK was not found." >&2
+              exit 1
+            fi
+          fi
         env:
           FC: ${{ runner.os == 'Windows' && matrix.compiler == 'gcc' && 'gfortran' || steps.setup-fortran.outputs.fc }}
           CC: ${{ runner.os == 'Windows' && matrix.compiler == 'gcc' && 'gcc' || steps.setup-fortran.outputs.cc }}
@@ -175,7 +195,7 @@ jobs:
             INSTALL_PREFIX="$INSTALL_PREFIX;$MSYS2_PREFIX"
             CMAKE_OPTIONS+=( -G "MinGW Makefiles" -DBLA_VENDOR=OpenBLAS )
           elif [ "${{ runner.os }}" = "Windows" ]; then
-            CMAKE_OPTIONS+=( -G Ninja )
+            CMAKE_OPTIONS+=( -G Ninja -DBLA_VENDOR=Intel10_64lp )
           fi
           CMAKE_OPTIONS+=( -DCMAKE_PREFIX_PATH="${INSTALL_PREFIX}" )
           cmake "${CMAKE_OPTIONS[@]}"
