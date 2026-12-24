@@ -20,6 +20,73 @@ Rebuild dependent binaries when upgrading from 3.6.x.
 
 ## Examples
 
+### Two-link arm with a driven shoulder and a spring-damped elbow
+
+The [compliant arm example](examples/compliant_arm.f90) shows why stopping
+a motor does not necessarily stop the end effector. The arm moves in a
+horizontal plane, so gravity has no in-plane component. It starts at rest,
+fully extended along +x. The shoulder turns 60° in one second and then
+holds that angle for three seconds. The elbow has no motor.
+
+![Top view of the arm showing the fixed shoulder, relative elbow angle, spring and damper, tool point, and dashed starting position](examples/images/arm_layout.svg)
+
+The shoulder angle θ₁ is measured from +x. The elbow angle θ₂ is measured
+from the extension of the first link, so the second link points along
+θ₁ + θ₂. Counterclockwise rotation is positive. The spring is relaxed when
+the links are straight, and the damper resists their relative rotation.
+
+The `sweep` callback supplies the shoulder angle, speed and acceleration.
+It uses a quintic polynomial so speed and acceleration are zero at both
+ends of the move. Defining the spring and damper separately lets us inspect
+each torque after integration:
+
+```fortran
+elements(1)%hinge = 1
+elements(1)%motion => sweep
+elements(2) = force_element(hinge=2, stiffness=10.0d0)
+elements(3) = force_element(hinge=2, damping=0.9d0)
+call assembly%initialize(bodies, pins, [rigid_pose()], 0.0d0*x, elements)
+call model%initialize(assembly)
+
+! After solving the DAE and initializing the results container:
+drive = history%element_effort(1)
+spring = history%element_effort(2)
+damper = history%element_effort(3)
+base = history%joint_force_history(1)
+pin = history%joint_force_history(2)
+```
+
+#### Joint and end-effector motion
+
+![Shoulder and relative elbow angles above the tool's x and y positions over four seconds](examples/images/arm_motion.png)
+
+The elbow initially lags by 22.1°, then swings ahead by 30.3° as the
+shoulder slows. At the one-second mark the tool is at (0.508, 1.666) m.
+It continues to oscillate after the shoulder stops. By four seconds the
+tool is at (0.899, 1.559) m, close to the straight arm's equilibrium
+position of (0.900, 1.559) m.
+
+#### Drive, spring and damper torques
+
+![Required shoulder torque and separate elbow spring and damper torques versus time](examples/images/arm_torques.png)
+
+The largest drive torque is **−22.7 N·m** during braking. The drive still
+has to supply torque while holding the shoulder fixed because the outer
+link is moving. The spring torque opposes elbow displacement (10 N·m/rad),
+while the damper torque opposes relative speed (0.9 N·m·s/rad). At each
+elbow reversal the damper torque passes through zero while the spring
+torque reaches a local maximum or minimum.
+
+#### Joint reaction forces
+
+![World x and y bearing forces at the shoulder and elbow versus time](examples/images/arm_reactions.png)
+
+The top row shows the force of the shoulder on link 1; the bottom row
+shows the force of the elbow on link 2. Peak resultant loads are **19.1 N**
+and **13.1 N**, respectively. Both decay toward zero as the arm settles.
+The ideal pins transmit no couple at their centers. The torques above
+come from the drive, spring and damper, not from the pin bearings.
+
 ### Applied torque or prescribed rotation
 
 To let the solver determine how fast a hinge turns, apply a motor torque.
@@ -118,16 +185,16 @@ using a single-configuration generator such as Ninja:
 
 ```sh
 cmake -S . -B build -G Ninja -DBUILD_LINKAGE_EXAMPLES=ON
-cmake --build build --target conical_pendulum planar_four_bar
+cmake --build build --target compliant_arm conical_pendulum planar_four_bar
 cd examples/images
+../../build/examples/compliant_arm
 ../../build/examples/conical_pendulum
 ../../build/examples/planar_four_bar
 ```
 
-Both programs write PNGs in their working directory. The plots shown above
-are `pendulum_reactions.png` for the pendulum and
-`coupler_curve.png` and `joint_angles.png` for the four-bar. On Windows, the executables
-have the `.exe` extension.
+Each program writes PNGs in its working directory. The arm produces
+`arm_motion.png`, `arm_torques.png` and `arm_reactions.png`. On Windows,
+the executables have the `.exe` extension.
 
 ## Testing
 

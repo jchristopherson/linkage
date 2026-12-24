@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="520"
+     viewBox="0 0 1040 520" role="img" aria-labelledby="title desc">
+  <title id="title">Two-link arm with a driven shoulder and compliant elbow</title>
+  <desc id="desc">Top view. The arm starts straight along positive x. The
+    shoulder rotates counterclockwise about a fixed pivot. A torsional spring
+    and damper allow the outer link to lag behind the inner link. The tip is
+    measured in world x and y.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4"
+            orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M0 0 8 4 0 8Z" fill="#40566b"/>
+    </marker>
+    <marker id="turn" markerWidth="11" markerHeight="11" refX="9" refY="5.5"
+            orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 11 5.5 0 11Z" fill="#be500e"/>
+    </marker>
+    <pattern id="hatch" width="9" height="9" patternUnits="userSpaceOnUse">
+      <path d="M0 9 9 0" stroke="#8396a8" stroke-width="2"/>
+    </pattern>
+  </defs>
+  <rect width="1040" height="520" rx="20" fill="#f7fafc"/>
+  <g font-family="Segoe UI, Arial, sans-serif" fill="#173550" font-size="19">
+    <text x="36" y="44" font-size="25" font-weight="700">Compliant arm</text>
+    <text x="36" y="72" fill="#50667b">Top view · illustrative pose</text>
+    <g stroke="#40566b" fill="none" stroke-width="2" marker-end="url(#arrow)">
+      <path d="M170 405V130"/>
+      <path d="M170 405H975"/>
+    </g>
+    <text x="145" y="135" font-style="italic">y</text>
+    <text x="985" y="412" font-style="italic">x</text>
+    <g stroke="#9aabbc" stroke-width="2" stroke-dasharray="9 7" fill="none">
+      <rect x="170" y="389" width="648" height="32" rx="16"/>
+      <circle cx="530" cy="405" r="12"/>
+      <path d="M446 174 605 41"/>
+    </g>
+    <text x="597" y="452" fill="#50667b">Start: both angles zero</text>
+    <path d="M170 405 128 459H212Z" fill="#d6e0ea" stroke="#40566b" stroke-width="2"/>
+    <path d="M112 459H228V473H112Z" fill="url(#hatch)"/>
+    <path d="M112 459H228" stroke="#40566b" stroke-width="3"/>
+    <g stroke-linecap="round" stroke-width="42">
+      <path d="M170 405 446 174" stroke="#1d496e"/>
+      <path d="M446 174 724 99" stroke="#087771"/>
+    </g>
+    <g fill="#fff" font-weight="600" text-anchor="middle">
+      <text transform="translate(308 289) rotate(-40)" y="7">1.0 m · 2 kg</text>
+      <text transform="translate(585 136) rotate(-15)" y="7">0.8 m · 1 kg</text>
+    </g>
+    <g fill="#fff" stroke="#173550" stroke-width="5">
+      <circle cx="170" cy="405" r="26"/>
+      <circle cx="446" cy="174" r="28"/>
+    </g>
+    <circle cx="170" cy="405" r="10"/>
+    <path d="M446 174c-1-6 9-6 9 1 0 13-20 12-20-1 0-20 30-20 30 0
+             0 10-7 18-17 20" fill="none" stroke="#be500e" stroke-width="4"/>
+    <circle cx="724" cy="99" r="13" fill="#fff" stroke="#087771" stroke-width="5"/>
+    <g stroke="#be500e" fill="none" stroke-width="3" marker-end="url(#turn)">
+      <path d="M277 405A107 107 0 0 0 264 354"/>
+      <path d="M556 82A143 143 0 0 1 575 113"/>
+    </g>
+    <g fill="#a84009" font-weight="600">
+      <text x="299" y="370">θ₁</text>
+      <text x="586" y="92">θ₂</text>
+    </g>
+    <g fill="none" stroke="#50667b" stroke-width="1.8">
+      <path d="M144 405H63V336"/>
+      <path d="M466 195 533 262H557"/>
+      <path d="M739 99H765"/>
+    </g>
+    <text x="35" y="304" font-weight="700">Shoulder</text>
+    <text x="35" y="328">Prescribed</text>
+    <text x="35" y="500">Fixed pivot (0, 0)</text>
+    <text x="570" y="268" font-weight="700">Elbow · relative angle θ₂</text>
+    <text x="570" y="297">Torsional spring + damper</text>
+    <text x="570" y="325" fill="#50667b">Dashed line: link 1 extended</text>
+    <text x="778" y="94" font-weight="700">End effector</text>
+    <text x="778" y="120">Tool point (x, y)</text>
+  </g>
+</svg>
