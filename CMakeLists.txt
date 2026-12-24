@@ -48,8 +48,7 @@ if (NOT diffeq_FOUND)
   FetchContent_Declare(
     diffeq
     GIT_REPOSITORY "https://github.com/jchristopherson/diffeq"
-    # DIFFEQ PR 39: prescribed-motion derivatives for GGL.
-    GIT_TAG 634fc83a0345713fd050e69c0df60f7da74b7029
+    GIT_TAG v3.7.0
   )
   FetchContent_MakeAvailable(diffeq)
   if(NOT TARGET diffeq::diffeq)

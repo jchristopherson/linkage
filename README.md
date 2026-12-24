@@ -13,9 +13,8 @@ independent constraints. Both adapters support gravity, ideal joint reactions,
 [linear and torsional springs, dampers and motors](src/dynamics/README.md#force-elements),
 and [prescribed lengths and angles](src/solvers/README.md#prescribed-motion).
 
-The Fortran GGL adapter requires DIFFEQ 3.7.0 or later. Until a release is
-available, CMake falls back to the tested commit from
-[DIFFEQ PR 39](https://github.com/jchristopherson/diffeq/pull/39).
+The Fortran GGL adapter requires DIFFEQ 3.7.0 or later. If CMake cannot
+find a compatible installation, it fetches [DIFFEQ v3.7.0](https://github.com/jchristopherson/diffeq/releases/tag/v3.7.0).
 Rebuild dependent binaries when upgrading from 3.6.x.
 
 ## Examples
