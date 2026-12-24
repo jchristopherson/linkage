@@ -6,6 +6,7 @@ module linkage_spatial
     use iso_fortran_env, only : real64
     use, intrinsic :: ieee_arithmetic, only : ieee_is_finite
     use linkage_mechanism, only : mechanism
+    use linkage_elements, only : element_set
     use linkage_rigid_body, only : rigid_body, rigid_pose
     use linkage_rotation, only : to_skew_symmetric
     use linkage_quaternions, only : quaternion, operator(*), conjg
@@ -18,14 +19,14 @@ module linkage_spatial
     public :: quaternion_rate
     public :: angular_velocity
 
-    type :: spatial_mechanism
+    type, extends(element_set) :: spatial_mechanism
         !! Independent snapshot. Joint rows precede one normalization row
         !! per body. Seven velocity entries include four quaternion rates.
         private
         type(rigid_body), allocatable, dimension(:) :: bodies
         type(spatial_connection), allocatable, dimension(:) :: joints
         real(real64) :: gravity(3)
-        integer :: rows = 0
+        integer :: joint_rows = 0
     contains
         procedure :: initialize
         procedure :: coordinate_count
@@ -57,16 +58,17 @@ contains
         allocate(this%bodies(model%body_count()))
         allocate(this%joints(model%joint_count()))
         this%gravity = model%get_gravity()
+        this%element_set = model%get_elements()
         do i = 1, size(this%bodies)
             this%bodies(i) = model%get_body(i)
         end do
-        this%rows = 0
+        this%joint_rows = 0
         do i = 1, size(this%joints)
             associate (c => this%joints(i))
                 c%edge = model%get_joint(i)
-                c%first = this%rows + 1
-                this%rows = this%rows + c%edge%constraint_count()
-                c%last = this%rows
+                c%first = this%joint_rows + 1
+                this%joint_rows = this%joint_rows + c%edge%constraint_count()
+                c%last = this%joint_rows
                 do j = 1, 2
                     body = merge(c%edge%body_a, c%edge%body_b, j == 1)
                     frame = merge(c%edge%frame_a, c%edge%frame_b, j == 1)
@@ -90,10 +92,10 @@ contains
 
 ! ------------------------------------------------------------------------------
     integer function constraint_count(this) result(m)
-        !! Joint rows plus quaternion norms; zero before initialization.
+        !! Joint, quaternion norm and motion rows; zero before initialization.
         class(spatial_mechanism), intent(in) :: this
             !! Model to inspect.
-        m = this%rows + this%coordinate_count()/7
+        m = this%joint_rows + this%coordinate_count()/7 + this%motion_count()
     end function
 
 ! ------------------------------------------------------------------------------
@@ -176,14 +178,16 @@ contains
     end function
 
 ! ------------------------------------------------------------------------------
-    subroutine constraints(this, q, g)
+    subroutine constraints(this, q, g, t)
         !! Evaluate joint and norm residuals. Invalid poses or sizes stop.
         class(spatial_mechanism), intent(in) :: this
             !! Initialized model.
         real(real64), intent(in), dimension(:) :: q
             !! Seven coordinates per moving body.
         real(real64), intent(out), dimension(:) :: g
-            !! Joint rows in input order, then (p.p - 1)/2 per body.
+            !! Joint rows, then norm rows, then prescribed motion.
+        real(real64), intent(in), optional :: t
+            !! Motion profile time, default zero.
         integer :: i, k
 
         call check_state(this, q)
@@ -195,8 +199,10 @@ contains
         end do
         do i = 1, size(this%bodies)
             k = 7*i
-            g(this%rows+i) = 0.5d0*(dot_product(q(k-3:k), q(k-3:k)) - 1.0d0)
+            g(this%joint_rows+i) = &
+                0.5d0*(dot_product(q(k-3:k), q(k-3:k)) - 1.0d0)
         end do
+        call this%motion_rows(q, g=g, t=t)
     end subroutine
 
 ! ------------------------------------------------------------------------------
@@ -225,8 +231,9 @@ contains
         end do
         do i = 1, size(this%bodies)
             k = 7*i
-            jac(this%rows+i,k-3:k) = q(k-3:k)
+            jac(this%joint_rows+i,k-3:k) = q(k-3:k)
         end do
+        call this%motion_rows(q, jac=jac)
     end subroutine
 
 ! ------------------------------------------------------------------------------
@@ -257,8 +264,9 @@ contains
         end do
         do i = 1, size(this%bodies)
             k = 7*i
-            result(this%rows+i) = dot_product(direction(k-3:k), v(k-3:k))
+            result(this%joint_rows+i) = dot_product(direction(k-3:k), v(k-3:k))
         end do
+        call this%motion_rows(q, d=direction, v=v, curvature=result)
     end subroutine
 
 ! ------------------------------------------------------------------------------
@@ -294,8 +302,8 @@ contains
     end subroutine
 
 ! ------------------------------------------------------------------------------
-    subroutine applied_force(this, q, v, force)
-        !! World gravity and body Euler gyroscopic term, excluding reactions.
+    subroutine applied_force(this, q, v, force, t)
+        !! Gravity, elements and Euler gyroscopic term, excluding reactions.
         !! Invalid poses, rates or sizes cause error stop.
         class(spatial_mechanism), intent(in) :: this
             !! Initialized model.
@@ -305,6 +313,8 @@ contains
             !! World linear velocities and quaternion rates.
         real(real64), intent(out), dimension(:) :: force
             !! Generalized momentum right-hand side, size(q).
+        real(real64), intent(in), optional :: t
+            !! Motor command time, default zero.
         real(real64) :: e(3,4), omega(3), momentum(3)
         integer :: i, k
 
@@ -321,10 +331,11 @@ contains
             force(k-3:k) = -2.0d0*matmul(transpose(e), &
                 matmul(to_skew_symmetric(omega), momentum))
         end do
+        call this%add_loads(q, v, force, t)
     end subroutine
 
 ! ------------------------------------------------------------------------------
-    function acceleration(this, id, q, v, lambda) result(acc)
+    function acceleration(this, id, q, v, lambda, t) result(acc)
         !! Recover physical acceleration from forces and moments, without
         !! differencing output samples. Invalid inputs cause error stop.
         class(spatial_mechanism), intent(in) :: this
@@ -337,6 +348,9 @@ contains
             !! World linear velocities and quaternion rates.
         real(real64), intent(in), dimension(:) :: lambda
             !! Full force multiplier block including norm rows.
+        real(real64), intent(in), optional :: t
+            !! Motor command time, default zero.
+        real(real64) :: loads(size(q))
         real(real64) :: acc(6)
             !! World mass-center and angular accelerations.
         real(real64) :: force(3), moment(3), rotation(3,3), inertia(3,3)
@@ -354,8 +368,11 @@ contains
         rotation = p%to_matrix()
         inertia = this%bodies(id)%inertia
         omega = matmul(transpose(rotation), angular_velocity(p, v(k-3:k)))
-        acc(:3) = this%gravity
-        torque = 0.0d0
+        loads = 0.0d0
+        call this%add_loads(q, v, loads, t, lambda)
+        acc(:3) = this%gravity + loads(k-6:k-4)/this%bodies(id)%mass
+        torque(:,1) = 0.5d0*matmul(rotation, &
+            matmul(rate_map(q(k-3:k)), loads(k-3:k)))
         do i = 1, size(this%joints)
             associate (edge => this%joints(i)%edge)
                 if (edge%body_a /= id .and. edge%body_b /= id) cycle
@@ -396,7 +413,7 @@ contains
         real(real64), intent(out) :: kinetic
             !! Total translational and rotational kinetic energy.
         real(real64), intent(out) :: potential
-            !! Gravity potential relative to the world origin.
+            !! Gravitational and elastic potential.
         real(real64) :: omega(3), p(4)
         integer :: i, k
 
@@ -404,7 +421,7 @@ contains
         if (size(v) /= size(q) .or. .not.all(ieee_is_finite(v))) &
             error stop "spatial: invalid velocity"
         kinetic = 0.0d0
-        potential = 0.0d0
+        potential = this%spring_energy(q)
         do i = 1, size(this%bodies)
             k = 7*i
             p = q(k-3:k)
@@ -461,7 +478,7 @@ contains
         real(real64), intent(in), dimension(:) :: q
             !! Global pose vector.
         real(real64), intent(in), dimension(:) :: lambda
-            !! Force multipliers including the trailing norm rows.
+            !! Force multipliers including norm and prescribed-motion rows.
         integer, intent(in) :: side
             !! One for A, two for B.
         logical, intent(in) :: local

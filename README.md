@@ -9,10 +9,34 @@ xy model for configuration solves and diffeq-based dynamics. The
 motion histories, energy, constraint drift and [joint loads](src/dynamics/README.md).
 The [spatial DAE adapter](src/solvers/README.md#spatial-dynamics) uses
 quaternions and all seven joint types for open or closed mechanisms with
-independent constraints. Both adapters currently model gravity and ideal
-joint reactions.
+independent constraints. Both adapters support gravity, ideal joint reactions,
+[linear and torsional springs, dampers and motors](src/dynamics/README.md#force-elements),
+and [prescribed lengths and angles](src/solvers/README.md#prescribed-motion).
+
+The Fortran GGL adapter requires DIFFEQ 3.7.0 or later. Until a release is
+available, CMake falls back to the tested commit from
+[DIFFEQ PR 39](https://github.com/jchristopherson/diffeq/pull/39).
+Rebuild dependent binaries when upgrading from 3.6.x.
 
 ## Examples
+
+### Applied torque or prescribed rotation
+
+To let the solver determine how fast a hinge turns, apply a motor torque.
+For example, this motor supplies 2 N·m against a torsional spring and damper
+at revolute joint 1. The spring is relaxed at zero relative angle.
+
+```fortran
+type(force_element) :: drive
+
+drive = force_element(hinge=1, motor=2.0d0, stiffness=3.0d0, damping=0.2d0)
+call assembly%initialize(bodies, joints, ground, gravity, elements=[drive])
+call model%initialize(assembly)
+```
+
+If the rotation is known instead, prescribe its time history and solve for
+the required torque. The [driven rotor example](src/solvers/README.md#prescribed-motion)
+demonstrates how to recover that torque separately from the bearing loads.
 
 ### Spatial conical pendulum
 

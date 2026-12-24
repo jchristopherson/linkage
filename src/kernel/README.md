@@ -2,7 +2,9 @@
 
 ## Build the physical model once
 
-A `mechanism` owns a copy of its bodies, joints, ground frames and gravity.
+A `mechanism` owns a copy of its bodies, joints, ground frames, gravity
+and optional element definitions. Procedure pointers still refer to the
+caller's callbacks.
 Body zero denotes ground. Moving bodies, joints and frames use one-based
 indices. Frame indices are local to their owner: frame 1 on body 2 is
 independent of frame 1 on ground. A frame can be referenced by multiple
@@ -72,7 +74,7 @@ not the same as reducing an entire mechanism to an xy analysis.
 graph cycles when connections are added in input order. It is empty for a
 serial chain. Floating components are allowed. Neither the number of cycles
 nor `assembly%constraint_count()` determines the rank of the assembled
-constraint Jacobian. The latter counts nominal spatial rows only.
+constraint Jacobian. The latter counts nominal spatial **joint** rows only.
 
 For [3D dynamics](../solvers/README.md#spatial-dynamics), pass the same
 assembly to `type(spatial_mechanism) :: model` with `call model%initialize(assembly)`.
@@ -80,6 +82,30 @@ The spatial model adds one quaternion normalization constraint per body.
 The kinematic poses above describe **body origins**. Use
 `pose%point_position(bodies(i)%center_of_mass)` to obtain the world mass
 center needed in the DAE when the two origins differ.
+
+## Element mounts
+
+Pass `elements=` to `assembly%initialize` before reducing the model.
+Linear elements join two distinct bodies (including ground) through any
+two indexed frames. Their line of action runs between the frame origins;
+they need not follow a joint. Rotary elements take their frames and sign
+from a revolute joint. For example, with a second ground frame and a
+second frame on body 1:
+
+```fortran
+type(force_element) :: elements(2)
+
+elements(1) = force_element(body_b=1, frame_a=2, frame_b=2, &
+    rest=0.5d0, stiffness=100.0d0)
+elements(2) = force_element(hinge=1, damping=0.2d0)
+call assembly%initialize(bodies, joints, ground, gravity, elements)
+```
+
+Elements do not renumber joints or change the spanning forest. Use the
+reduced model's `constraint_count()` for DAE sizing: it also includes
+[prescribed motion](../solvers/README.md#prescribed-motion). Reinitializing
+without elements removes them. The direct planar overload is for bare pins;
+use the shared assembly to include elements.
 
 ## Planar reduction
 

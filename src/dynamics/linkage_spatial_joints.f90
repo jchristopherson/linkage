@@ -5,7 +5,7 @@ module linkage_spatial_joints
     !! most fourteen coordinates, regardless of the size of the mechanism.
     use iso_fortran_env, only : real64
     use autodiff, only : hyperdual, assignment(=), operator(+), operator(-), &
-        operator(*), operator(/), sqrt
+        operator(*), operator(/), sqrt, atan2
     use linkage_joints, only : joint, fixed_joint, revolute_joint, &
         prismatic_joint, cylindrical_joint, universal_joint, spherical_joint, &
         planar_joint
@@ -13,6 +13,10 @@ module linkage_spatial_joints
     implicit none
     private
     public :: spatial_connection
+    public :: frame_distance
+    public :: hinge_twist
+
+    integer, parameter :: frame_distance = 1, hinge_twist = 2
 
     type :: spatial_connection
         !! Compiled joint with attachment offsets relative to mass centers.
@@ -20,6 +24,8 @@ module linkage_spatial_joints
         type(rigid_pose) :: frame(2)
         integer :: first, last
             !! Inclusive joint row range in the global constraint vector.
+        integer :: measure = 0
+            !! Nonzero for a scalar element coordinate instead of joint rows.
     contains
         procedure :: evaluate
         procedure :: gradient
@@ -98,8 +104,24 @@ contains
         do i = 1, 3
             delta(i) = (state(i,1) - state(i,2)) + (r(i,1) - r(i,2))
         end do
-        delta = rotate_vector(p, delta)
+        if (this%measure == frame_distance) then
+            length = delta(1)*delta(1) + delta(2)*delta(2) + delta(3)*delta(3)
+            if (length%x <= 0.0d0) error stop "element: coincident frames"
+            g(1) = sqrt(length)
+            return
+        end if
         relative = product(p, orientation(:,2))
+        if (this%measure == hinge_twist) then
+            ! Double the relative half-angle without choosing a quaternion
+            ! sign. The derivative is the free-axis virtual rotation.
+            associate (w => relative(1), z => relative(4))
+                if (w%x*w%x + z%x*z%x <= epsilon(1.0d0)) &
+                    error stop "element: undefined hinge twist"
+                g(1) = atan2(2.0d0*w*z, w*w-z*z)
+            end associate
+            return
+        end if
+        delta = rotate_vector(p, delta)
         select case (this%edge%kind)
         case (fixed_joint)
             g = [delta, relative(2:4)]

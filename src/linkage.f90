@@ -5,6 +5,7 @@ module linkage
     use linkage_rotation
     use linkage_rigid_body
     use linkage_joints
+    use linkage_elements, only : force_element, motor_command, motion_profile
     use linkage_mechanism
     use linkage_planar
     use linkage_spatial

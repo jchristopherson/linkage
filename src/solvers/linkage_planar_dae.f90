@@ -17,6 +17,7 @@ module linkage_planar_dae
     use diffeq_index_reduction, only : ggl_container
     use linkage_planar, only : planar_mechanism
     use linkage_spatial, only : spatial_mechanism
+    use linkage_elements, only : element_set
     implicit none
     private
     public :: configure_planar_dae
@@ -37,6 +38,8 @@ contains
 
         call configure(dae, model%coordinate_count(), model%constraint_count())
         call dae%set_is_mass_matrix_dependent(.false.)
+        if (model%motion_count() > 0) &
+            dae%constraint_time_derivatives => dae_time
     end subroutine
 
 ! ------------------------------------------------------------------------------
@@ -51,6 +54,8 @@ contains
 
         call configure(dae, model%coordinate_count(), model%constraint_count())
         call dae%set_is_mass_matrix_dependent(.true.)
+        if (model%motion_count() > 0) &
+            dae%constraint_time_derivatives => dae_time
     end subroutine
 
 ! ------------------------------------------------------------------------------
@@ -73,21 +78,41 @@ contains
     end subroutine
 
 ! ------------------------------------------------------------------------------
+    subroutine dae_time(t, q, gt, gtt, args)
+        !! Partial derivatives at fixed q for additive motion targets.
+        real(real64), intent(in) :: t
+        real(real64), intent(in) :: q(:)
+        real(real64), intent(out) :: gt(:), gtt(:)
+        class(*), intent(in), optional :: args
+
+        if (.not.present(args)) error stop "DAE: missing mechanism"
+        select type (args)
+        class is (element_set)
+            call args%time_derivatives(t, gt, gtt)
+        class default
+            error stop "DAE: invalid mechanism"
+        end select
+    end subroutine
+
+! ------------------------------------------------------------------------------
     subroutine dae_force(t, y, force, args)
         real(real64), intent(in) :: t
         real(real64), intent(in) :: y(:)
         real(real64), intent(out) :: force(:)
         class(*), intent(in), optional :: args
 
+        integer :: n
+
+        n = size(force)
         if (.not.present(args)) error stop "DAE: missing mechanism"
         select type (args)
         type is (planar_mechanism)
             if (size(y) /= 2 * args%coordinate_count()) &
                 error stop "planar DAE: incorrect state shape"
-            call args%applied_force(force)
+            call args%applied_force(force, y(:n), y(n+1:), t)
         type is (spatial_mechanism)
             if (size(y) /= 2*size(force)) error stop "spatial DAE: state size"
-            call args%applied_force(y(:size(force)), y(size(force)+1:), force)
+            call args%applied_force(y(:n), y(n+1:), force, t)
         class default
             error stop "DAE: invalid mechanism"
         end select
@@ -122,9 +147,9 @@ contains
         if (.not.present(args)) error stop "DAE: missing mechanism"
         select type (args)
         type is (planar_mechanism)
-            call args%constraints(q, g)
+            call args%constraints(q, g, t)
         type is (spatial_mechanism)
-            call args%constraints(q, g)
+            call args%constraints(q, g, t)
         class default
             error stop "DAE: invalid mechanism"
         end select

@@ -3,7 +3,7 @@
 ## Planar dynamics
 
 `configure_planar_dae` connects a `planar_mechanism` to diffeq's
-`ggl_container`. This is a stabilized index-1 formulation for autonomous
+`ggl_container`. This is a stabilized index-1 formulation for
 holonomic constraints, with state `[q, v, lambda, mu]`. Each revolute joint
 contributes two constraints. Constraints must be independent and the supplied
 initial `q` and `v` must satisfy both position and velocity constraints.
@@ -59,7 +59,8 @@ and adaptive variational stepping remain future work.
 
 `configure_spatial_dae` uses the same GGL interface with a state-dependent
 mass matrix. For `B` moving bodies and `C` joint rows, `n = 7 B` and
-`m = C + B`. The state is `[q(n), v(n), lambda(m), mu(m)]`. In `q`, each
+`m = C + B + model%motion_count()`. The state is
+`[q(n), v(n), lambda(m), mu(m)]`. In `q`, each
 body contributes `[x_cm,y_cm,z_cm,w,x,y,z]`; in `v`, it contributes world
 linear velocity and four quaternion rates. Use unit initial quaternions.
 `quaternion_rate(p, omega)` takes **world** angular velocity and produces
@@ -134,8 +135,78 @@ It requires consistent initial positions and tangent velocities, not just
 correct array sizes. Initializing multipliers does not assemble a mechanism
 or project inconsistent inputs. Use independent constraints: a planar
 four-bar represented with four full spatial hinges has redundant rows.
-Use the planar reduction for that case. General spatial position assembly,
-redundant constraint resolution and prescribed motion are not implemented.
+Use the planar reduction for that case. General spatial position assembly
+and redundant constraint resolution are not implemented.
+
+## Prescribed motion
+
+Assign `motion` to a function returning `[position, speed, acceleration]`
+at time `t`. Each profile adds one row `g = x(q) - target(t)` after the
+joint and any quaternion norm rows, in element order. DIFFEQ uses the
+negative target speed and acceleration as the partial time derivatives.
+Choose initial conditions satisfying `g = 0` and `Gv + g_t = 0`.
+The planar configuration solver accepts `t=` (default zero); it solves
+positions only. A spatial angle target can cross the principal angle cut:
+the residual compares the nearest equivalent rotation. Keep initial guesses
+close to the intended branch and prescribed frame separations positive.
+
+This rotor has unit inertia, no gravity, and a 3 N·m/rad spring in parallel
+with a prescribed drive. At time zero its angle is 1 rad and its speed is
+1 rad/s. To accelerate at 2 rad/s² while opposing 3 N·m of spring torque,
+the actuator must initially deliver 5 N·m.
+
+```fortran
+program driven_rotor
+    use iso_fortran_env, only : real64
+    use linkage
+    use diffeq, only : ggl_container, kennedy_carpenter_4, ode_callback_error
+    implicit none
+    type(mechanism) :: assembly
+    type(rigid_body) :: body(1)
+    type(force_element) :: e(2)
+    type(planar_mechanism) :: model
+    type(ggl_container) :: dae
+    type(kennedy_carpenter_4) :: solver
+    type(ode_callback_error) :: err
+    type(linkage_results) :: history
+    real(real64), allocatable :: state(:)
+
+    body(1)%frames = [rigid_pose()]
+    e(1) = force_element(hinge=1, stiffness=3.0d0)
+    e(2)%hinge = 1
+    e(2)%motion => profile
+    call assembly%initialize(body, [joint(revolute_joint,0,1)], &
+        [rigid_pose()], [0.0d0,0.0d0,0.0d0], e)
+    call model%initialize(assembly)
+    call configure_planar_dae(model, dae)
+    allocate(state(dae%get_state_count()))
+    state = 0.0d0
+    state(3) = 1.0d0
+    state(6) = 1.0d0
+    call dae%initialize_multipliers(0.0d0, state, args=model, err=err)
+    if (err%error_flag /= 0) error stop "multiplier initialization failed"
+    if (.not.dae%validate_initial_conditions(0.0d0, state, 1.0d-9, &
+        args=model)) error stop "inconsistent drive"
+    call solver%set_maximum_step_size(0.005d0)
+    call solver%solve(dae, [0.0d0,0.05d0,0.1d0], state, args=model, err=err)
+    if (err%error_flag /= 0) error stop "integration failed"
+    call history%initialize(model, solver%get_ode_results())
+    print *, history%element_effort(2)
+contains
+    function profile(t) result(target)
+        real(real64), intent(in) :: t
+        real(real64) :: target(3)
+        target = [1.0d0+t+t*t, 1.0d0+2.0d0*t, 2.0d0]
+    end function
+end program
+```
+
+The actuator effort is `-lambda` for its row, not the kinematic multiplier
+`mu` or a bearing reaction. For a linear actuator, replace the hinge mount
+with two [frame indices](../kernel/README.md#element-mounts) and supply a
+length profile. Do not prescribe a coordinate already fixed by other rows.
+Motion callbacks have the same [lifetime requirements](../dynamics/README.md#force-elements)
+as motor commands.
 
 ## Mechanical results
 
@@ -174,12 +245,13 @@ copied, so the integrator and original arrays may be reused.
 | `statistics()`, `get_ode_results()` | Original diffeq counters or a copy of the full numerical result |
 | `body_position(id)` | Rows of `[x_cm, y_cm, theta]` (length, length, radians) |
 | `body_velocity(id)` | Physical `[vx_cm, vy_cm, omega_z]`, not the GGL-corrected coordinate rates |
-| `body_acceleration(id)` | `[ax_cm, ay_cm, alpha_z]` from the gravity and constraint force balance |
+| `body_acceleration(id)` | `[ax_cm, ay_cm, alpha_z]` from applied loads and constraint reactions |
+| `element_effort(id)` | Signed force or torque for an applied or prescribed element, in element input order |
 | `joint_angle(id)` | B relative to A about A's local z axis, in radians, retaining body turns and including the principal frame offset |
 | `joint_reaction(id, sample)` | Force and moment at one output point |
 | `joint_force_history(id)`, `joint_moment_history(id)` | Three Cartesian components per sample; see [sides, axes and references](../dynamics/README.md) |
-| `kinetic_energy()`, `potential_energy()` | Total kinetic and gravitational energy per sample, with potential zero at the world origin |
-| `constraint_error()` | Columns of maximum absolute position and velocity residuals, in length and length/time |
+| `kinetic_energy()`, `potential_energy()` | Kinetic energy and combined gravitational and elastic potential per sample |
+| `constraint_error()` | Maximum absolute `g` and `Gv + g_t` at each sample |
 
 The table gives the planar motion layout. For spatial results,
 `body_position` has seven columns (world mass center and quaternion);
@@ -193,5 +265,5 @@ Dimensions and finiteness are
 checked, but the model identity and numerical accuracy cannot be inferred
 from the state vector. Reactions use the stored force multipliers, including
 any interpolation error. Check drift and load convergence under tighter
-solver tolerances before using peak loads. Acceleration and potential
-energy assume the adapter's unmodified gravity model.
+solver tolerances before using peak loads. Motor work and damping can
+change mechanical energy; neither is included in the stored potential.

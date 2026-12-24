@@ -43,12 +43,13 @@ if(NOT autodiff_FOUND)
   FetchContent_MakeAvailable(autodiff)
 endif()
 
-find_package(diffeq 3.6.3 CONFIG QUIET)
+find_package(diffeq 3.7.0 CONFIG QUIET)
 if (NOT diffeq_FOUND)
   FetchContent_Declare(
     diffeq
     GIT_REPOSITORY "https://github.com/jchristopherson/diffeq"
-    GIT_TAG main
+    # DIFFEQ PR 39: prescribed-motion derivatives for GGL.
+    GIT_TAG 634fc83a0345713fd050e69c0df60f7da74b7029
   )
   FetchContent_MakeAvailable(diffeq)
   if(NOT TARGET diffeq::diffeq)

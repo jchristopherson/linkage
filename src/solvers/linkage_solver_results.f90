@@ -33,6 +33,7 @@ module linkage_solver_results
         procedure :: joint_reaction => reaction_at
         procedure :: joint_force_history
         procedure :: joint_moment_history
+        procedure :: element_effort
         procedure :: joint_angle
         procedure :: body_position
         procedure :: body_velocity
@@ -240,6 +241,35 @@ contains
     end function
 
 ! ------------------------------------------------------------------------------
+    function element_effort(this, id) result(load)
+        !! Return signed effort in element order, not bearing reactions.
+        class(linkage_results), intent(in) :: this
+            !! Initialized snapshot.
+        integer, intent(in) :: id
+            !! One-based element index including prescribed actuators.
+        real(real64), allocatable, dimension(:) :: load, s
+            !! Force or torque history and sample workspace.
+        integer :: i, n, m
+        real(real64) :: t
+
+        if (this%count() == 0) error stop "results: not initialized"
+        n = this%n
+        m = this%m
+        allocate(load(this%count()))
+        do i = 1, this%count()
+            t = this%solution%solution_point(i)
+            s = this%solution%selected_state(i)
+            if (allocated(this%spatial)) then
+                load(i) = this%spatial%element_effort(id, t, s(:n), &
+                    s(n+1:2*n), s(2*n+1:2*n+m))
+            else
+                load(i) = this%model%element_effort(id, t, s(:n), &
+                    s(n+1:2*n), s(2*n+1:2*n+m))
+            end if
+        end do
+    end function
+
+! ------------------------------------------------------------------------------
     function joint_angle(this, id) result(angle)
         !! Relative rotation about A's local z axis. Invalid indices cause
         !! error stop. Spatial revolute angles are principal values; only
@@ -339,7 +369,7 @@ contains
         !! Solve the momentum balance using the stored force
         !! multipliers. Invalid body indices cause error stop.
         class(linkage_results), intent(in) :: this
-            !! Initialized snapshot using the model's gravity load.
+            !! Initialized snapshot including applied and prescribed loads.
         integer, intent(in) :: id
             !! One-based moving-body index.
         real(real64), allocatable, dimension(:,:) :: acc
@@ -359,7 +389,8 @@ contains
                     id, &
                     state(:n), &
                     state(n+1:2*n), &
-                    state(2*n+1:2*n+m) &
+                    state(2*n+1:2*n+m), &
+                    this%solution%solution_point(i) &
                 )
             end do
             return
@@ -369,9 +400,10 @@ contains
         k = 3*id
         allocate(acc(this%count(),3), jac(m,n), force(n))
         mass = this%model%mass_diagonal()
-        call this%model%applied_force(force)
         do i = 1, this%count()
             state = this%solution%selected_state(i)
+            call this%model%applied_force(force, state(:n), state(n+1:2*n), &
+                this%solution%solution_point(i))
             call this%model%jacobian(state(:n), jac)
             acc(i,:) = (force(k-2:k) - matmul(state(2*n+1:2*n+m), &
                 jac(:,k-2:k))) / mass(k-2:k)
@@ -424,13 +456,13 @@ contains
 
 ! ------------------------------------------------------------------------------
     function potential_energy(this) result(energy)
-        !! Gravitational potential relative to the world origin.
+        !! Gravitational potential relative to the world origin plus springs.
         !! Uninitialized results cause error stop.
         class(linkage_results), intent(in) :: this
             !! Initialized snapshot.
         real(real64), allocatable, dimension(:) :: energy
             !! Potential energy per sample in model energy units.
-        real(real64), allocatable, dimension(:) :: force
+        real(real64), allocatable, dimension(:) :: force, state
         integer :: j
 
         if (allocated(this%spatial)) then
@@ -438,10 +470,15 @@ contains
             return
         end if
         allocate(force(this%model%coordinate_count()), energy(this%count()))
-        call this%model%applied_force(force)
+        call this%model%gravity_force(force)
         energy = 0.0d0
         do j = 1, size(force)
             energy = energy - force(j)*this%solution%state(j)
+        end do
+        if (this%model%element_count() == 0) return
+        do j = 1, this%count()
+            state = this%solution%selected_state(j)
+            energy(j) = energy(j) + this%model%spring_energy(state(:this%n))
         end do
     end function
 
@@ -452,27 +489,31 @@ contains
         class(linkage_results), intent(in) :: this
             !! Initialized snapshot.
         real(real64), allocatable, dimension(:,:) :: errors
-            !! Max |g| and max |Gv|. Spatial rows mix lengths and unitless
+            !! Max |g| and max |Gv+gt|. Spatial rows mix lengths and unitless
             !! rotational residuals; these are unscaled numerical maxima.
-        real(real64), allocatable, dimension(:) :: state, g
+        real(real64), allocatable, dimension(:) :: state, g, gt, gtt
+        real(real64) :: t
         real(real64), allocatable, dimension(:,:) :: jac
         integer :: i, n, m
 
         if (this%count() == 0) error stop "results: not initialized"
         n = this%n
         m = this%m
-        allocate(errors(this%count(),2), g(m), jac(m,n))
+        allocate(errors(this%count(),2), g(m), gt(m), gtt(m), jac(m,n))
         do i = 1, this%count()
             state = this%solution%selected_state(i)
+            t = this%solution%solution_point(i)
             if (allocated(this%spatial)) then
-                call this%spatial%constraints(state(:n), g)
+                call this%spatial%constraints(state(:n), g, t)
+                call this%spatial%time_derivatives(t, gt, gtt)
                 call this%spatial%jacobian(state(:n), jac)
             else
-                call this%model%constraints(state(:n), g)
+                call this%model%constraints(state(:n), g, t)
+                call this%model%time_derivatives(t, gt, gtt)
                 call this%model%jacobian(state(:n), jac)
             end if
             errors(i,1) = maxval(abs(g))
-            errors(i,2) = maxval(abs(matmul(jac, state(n+1:2*n))))
+            errors(i,2) = maxval(abs(matmul(jac, state(n+1:2*n)) + gt))
         end do
     end function
 ! ------------------------------------------------------------------------------

@@ -1,5 +1,54 @@
 # Multibody dynamics and joint reactions
 
+## Force elements
+
+`force_element` combines a spring, a viscous damper and an effort motor
+in parallel. Unspecified terms are zero. With `x` the frame separation or
+revolute angle and `v` its rate, the net effort is
+`motor + command(t,x,v) - stiffness*(x-rest) - damping*v`.
+Use separate elements on the same mount to recover each term independently.
+Positive linear effort pushes the frames apart; positive torque rotates B
+relative to A around A's local z axis. With SI inputs, the outputs are N
+and N·m respectively. Use radians for angles.
+
+```fortran
+type(force_element) :: strut, rotor
+
+strut = force_element(body_a=0, body_b=1, frame_a=2, frame_b=1, &
+    stiffness=100.0d0, rest=0.5d0, damping=2.0d0, motor=5.0d0)
+rotor = force_element(hinge=1, motor=1.0d0)
+rotor%command => feedback
+call assembly%initialize(bodies, joints, ground, gravity, [strut,rotor])
+```
+
+For example, define `feedback` after the program's `contains` statement:
+
+```fortran
+function feedback(t, position, speed) result(torque)
+    real(real64), intent(in) :: t, position, speed
+    real(real64) :: torque
+    torque = 3.0d0*(sin(t)-position) - 0.1d0*speed
+end function
+```
+
+The command is added to the constant bias. Use deterministic, thread-safe
+callbacks: the solver can repeat trial times, and result queries reevaluate
+commands. Keep callbacks and their enclosing data alive and unchanged for
+the lifetime of the model and results. Nonfinite outputs are invalid.
+
+The element gradient maps effort into generalized forces by virtual work,
+including the moments from offset frames. Linear mounts must remain separated;
+coincident origins have no defined line of action. Planar torsion retains
+full turns. Spatial commands receive the principal joint angle, and spatial
+springs use the shortest angular difference from rest. Avoid passing through
+the half-turn ambiguity with a loaded spatial spring. Stiffness, damping
+and natural lengths must be nonnegative. Elastic energy is `k*(x-rest)^2/2`
+using the same deflection as the force law.
+
+Use a separate [motion profile](../solvers/README.md#prescribed-motion)
+when displacement, rather than effort, is known. A single element cannot
+be both a prescribed actuator and a force law.
+
 ## Spatial equations
 
 `spatial_mechanism` takes an independent snapshot of a `mechanism`. The
@@ -111,7 +160,7 @@ m = model%constraint_count()
 left = recover_joint_reaction(model, 2, state(:n), state(2*n+1:2*n+m))
 ```
 
-The same call works for spatial models. Include the trailing norm rows
+The same call works for spatial models. Include norm and prescribed rows
 in `lambda`; do not interpret individual spatial multipliers as Cartesian
 loads. Use consistent, independent constraints. Kinematic positions alone do not
 determine joint loads. Redundant constraints may not have unique reactions;

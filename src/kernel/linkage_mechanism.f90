@@ -7,6 +7,7 @@ module linkage_mechanism
     use, intrinsic :: ieee_arithmetic, only : ieee_is_finite
     use linkage_rigid_body, only : rigid_body, rigid_pose
     use linkage_joints, only : joint
+    use linkage_elements, only : force_element, element_set
     implicit none
     private
     public :: mechanism
@@ -21,6 +22,7 @@ module linkage_mechanism
         real(real64) :: gravity(3) = 0.0d0
         integer, allocatable, dimension(:) :: cuts
         integer :: rows = 0
+        type(element_set) :: elements
     contains
         procedure :: initialize
         procedure :: body_count
@@ -30,13 +32,14 @@ module linkage_mechanism
         procedure :: get_joint
         procedure :: get_frame
         procedure :: get_gravity
+        procedure :: get_elements
         procedure :: closure_joints
         procedure :: relative_pose
     end type
 
 contains
 ! ------------------------------------------------------------------------------
-    subroutine initialize(this, bodies, joints, ground, gravity)
+    subroutine initialize(this, bodies, joints, ground, gravity, elements)
         !! Copy the model in input order. Invalid body properties, poses,
         !! joint kinds, indices, self-connections or gravity cause error stop.
         !! Floating components are permitted. No assembly state is assumed.
@@ -50,6 +53,8 @@ contains
             !! Fixed attachment poses in world coordinates; may be empty.
         real(real64), intent(in) :: gravity(3)
             !! Uniform world acceleration in model length/time squared.
+        type(force_element), intent(in), optional, dimension(:) :: elements
+            !! Applied loads and prescribed actuators in output order.
         integer :: i, a, b, count, parent(0:size(bodies))
         integer :: cut(size(joints)), frames(0:size(bodies))
 
@@ -96,7 +101,19 @@ contains
         this%ground = ground
         this%joints = joints
         this%gravity = gravity
+        this%elements = element_set()
+        if (present(elements)) call this%elements%compile_elements( &
+            elements, bodies, ground, joints, this%rows)
     end subroutine
+
+! ------------------------------------------------------------------------------
+    function get_elements(this) result(elements)
+        !! Copy the compiled element equations without changing topology.
+        class(mechanism), intent(in) :: this
+            !! Source assembly.
+        type(element_set) :: elements
+        elements = this%elements
+    end function
 
 ! ------------------------------------------------------------------------------
     integer function root(parent, vertex) result(id)

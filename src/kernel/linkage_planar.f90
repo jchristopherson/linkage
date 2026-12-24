@@ -20,6 +20,7 @@ module linkage_planar
     use linkage_quaternions, only : quaternion
     use linkage_joints, only : joint, revolute_joint
     use linkage_mechanism, only : mechanism
+    use linkage_elements, only : element_set
     use linkage_rotation, only : rotate_z
     implicit none
     private
@@ -56,11 +57,11 @@ module linkage_planar
             !! Attachment axes in B. Both local z axes must match.
     end type
 
-    type :: planar_mechanism
+    type, extends(element_set) :: planar_mechanism
         !! Bodies move in parallel xy planes with rotation about z. Coordinates
         !! are [x_cm,y_cm,theta] for each body; velocities are their time
         !! derivatives. Every attachment lies in its body's center-of-mass
-        !! plane. The applied force currently consists of uniform gravity.
+        !! plane. Optional motion rows follow all joint rows.
         type(rigid_body), allocatable, private :: bodies(:)
         type(planar_revolute_joint), allocatable, private :: joints(:)
         real(real64), private :: gravity(2) = 0.0d0
@@ -78,6 +79,7 @@ module linkage_planar
         procedure :: curvature => planar_curvature
         procedure :: mass_matrix => planar_mass
         procedure :: applied_force => planar_force
+        procedure :: gravity_force
         procedure :: solve_configuration => planar_solve_configuration
     end type
 
@@ -119,6 +121,8 @@ contains
         end do
         gravity = model%get_gravity()
         call this%planar_initialize(bodies, joints, gravity(1:2))
+        this%element_set = model%get_elements()
+        call this%reduce_elements(size(joints))
     end subroutine
 
 ! ------------------------------------------------------------------------------
@@ -166,6 +170,7 @@ contains
         this%bodies = bodies
         this%joints = joints
         this%gravity = gravity
+        this%element_set = element_set()
     end subroutine
 
 ! ------------------------------------------------------------------------------
@@ -199,7 +204,8 @@ contains
         type(planar_revolute_joint) :: edge
             !! Copy of the directed connection, including attachment axes.
 
-        if (id < 1 .or. id > this%constraint_count()/2) &
+        if (.not.allocated(this%joints)) error stop "planar: not initialized"
+        if (id < 1 .or. id > size(this%joints)) &
             error stop "planar mechanism: invalid joint index"
         edge = this%joints(id)
     end function
@@ -239,12 +245,12 @@ contains
 
 ! ------------------------------------------------------------------------------
     function planar_constraint_count(this) result(n)
-        !! Return two scalar constraints per joint, or zero before
-        !! initialization.
+        !! Two rows per pin plus one per prescribed actuator.
         class(planar_mechanism), intent(in) :: this
         integer :: n
         n = 0
-        if (allocated(this%joints)) n = 2 * size(this%joints)
+        if (allocated(this%joints)) &
+            n = 2*size(this%joints) + this%motion_count()
     end function
 
 ! ------------------------------------------------------------------------------
@@ -294,14 +300,16 @@ contains
     end function
 
 ! ------------------------------------------------------------------------------
-    subroutine planar_constraints(this, q, g)
+    subroutine planar_constraints(this, q, g, t)
         !! Evaluate attachment coincidence residuals in joint order. Invalid
         !! coordinates or output dimensions cause error stop.
         class(planar_mechanism), intent(in) :: this
         real(real64), intent(in) :: q(:)
             !! Three coordinates per body.
         real(real64), intent(out) :: g(:)
-            !! Two residuals per joint, attachment A minus attachment B.
+            !! Two residuals per joint followed by prescribed motions.
+        real(real64), intent(in), optional :: t
+            !! Motion profile time, default zero.
         integer :: i, k, a, b
         real(real64) :: pa(3), pb(3)
 
@@ -318,6 +326,7 @@ contains
                 attachment_origin(b, pb, q)) + &
                 (arm(this, a, pa, q) - arm(this, b, pb, q))
         end do
+        call this%motion_rows(q, g=g, t=t)
     end subroutine
 
 ! ------------------------------------------------------------------------------
@@ -357,6 +366,7 @@ contains
                 gradient(row:row+1,k+3) = s * [-r(2), r(1)]
             end do
         end do
+        call this%motion_rows(q, jac=gradient)
     end subroutine
 
 ! ------------------------------------------------------------------------------
@@ -399,10 +409,33 @@ contains
                     r * direction(k) * velocity(k)
             end if
         end do
+        call this%motion_rows(q, d=direction, v=velocity, curvature=result)
     end subroutine
 
 ! ------------------------------------------------------------------------------
-    subroutine planar_force(this, force)
+    subroutine planar_force(this, force, q, v, t)
+        !! Gravity plus applied loads, excluding constraint reactions.
+        class(planar_mechanism), intent(in) :: this
+            !! Initialized model.
+        real(real64), intent(out), dimension(:) :: force
+            !! World forces and central moments.
+        real(real64), intent(in), optional, dimension(:) :: q, v
+            !! Coordinates and rates required for applied elements.
+        real(real64), intent(in), optional :: t
+            !! Motor command time, default zero.
+
+        call this%gravity_force(force)
+        if (this%element_count() == this%motion_count()) return
+        if (.not.present(q) .or. .not.present(v)) &
+            error stop "planar: element loads require coordinates and rates"
+        call check_coordinates(this, q)
+        if (size(v) /= size(q) .or. .not.all(ieee_is_finite(v))) &
+            error stop "planar: invalid rates"
+        call this%add_loads(q, v, force, t)
+    end subroutine
+
+! ------------------------------------------------------------------------------
+    subroutine gravity_force(this, force)
         !! Evaluate the generalized force of uniform gravity. An uninitialized
         !! model or incorrectly sized output causes error stop.
         class(planar_mechanism), intent(in) :: this
@@ -464,7 +497,7 @@ contains
 
 ! ------------------------------------------------------------------------------
     subroutine planar_solve_configuration(this, q, free, tolerance, &
-        max_iterations, status)
+        max_iterations, status, t)
         !! Solve closure with specified free coordinates using damped Newton.
         !! Other coordinates remain fixed. On failure q remains unchanged and
         !! status reports singularity or nonconvergence. Invalid inputs cause
@@ -481,6 +514,8 @@ contains
             !! Positive maximum number of Newton updates.
         integer, intent(out) :: status
             !! One of the PLANAR_SOLVE_* status constants.
+        real(real64), intent(in), optional :: t
+            !! Prescribed motion time, default zero.
         real(real64) :: current(size(q)), trial(size(q)), scale, old_norm
         real(real64) :: g(size(free)), gt(size(free))
         real(real64) :: jac(size(free),size(q)), lu(size(free),size(free))
@@ -505,7 +540,7 @@ contains
         current = q
         status = PLANAR_SOLVE_NO_CONVERGENCE
         do iter = 0, max_iterations
-            call this%constraints(current, g)
+            call this%constraints(current, g, t)
             old_norm = maxval(abs(g))
             if (old_norm <= tolerance) then
                 q = current
@@ -532,7 +567,7 @@ contains
                 trial = current
                 trial(free) = current(free) + scale * step(:,1)
                 if (all(ieee_is_finite(trial))) then
-                    call this%constraints(trial, gt)
+                    call this%constraints(trial, gt, t)
                     if (maxval(abs(gt)) < old_norm) exit
                 end if
                 scale = 0.5d0 * scale
