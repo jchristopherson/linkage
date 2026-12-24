@@ -154,6 +154,9 @@ not need to assemble matrices or implement joint equations to get started.
 
 For the implementation behind these types, see the [source directory guide](src/README.md).
 
+## Documentation
+- [Fortran API documentation](https://jchristopherson.github.io/linkage/)
+
 ## Build, test and install
 
 ### Dependencies
