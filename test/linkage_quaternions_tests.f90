@@ -107,12 +107,13 @@ program linkage_quaternions_tests
     t = q**3
     call check_close('integer power of negative real', t%to_array(), &
         [-8.0d0, 0.0d0, 0.0d0, 0.0d0])
-    q = quaternion([-1.0d0, 1.0d-310, 0.0d0, 0.0d0])
+    q = quaternion([-1.0d0, 0.0d0, 1.0d-200, 0.0d0])
     t = log(q)
-    call check_close('logarithm near negative real', [t%x], [pi])
+    call check_close('logarithm near negative real', t%to_array(), &
+        [0.0d0, 0.0d0, pi, 0.0d0])
     t = q**0.5d0
     call check_close('square root near negative real', t%to_array(), &
-        [0.0d0, 1.0d0, 0.0d0, 0.0d0])
+        [0.0d0, 0.0d0, 1.0d0, 0.0d0])
     q = quaternion([-1.0d0, 0.0d0, 0.0d0, 0.0d0])
     t = q**(-huge(0)-1)
     call check_close('minimum integer exponent', t%to_array(), &
