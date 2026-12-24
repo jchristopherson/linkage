@@ -190,6 +190,7 @@ program linkage_planar_dae_tests
     ! Compare the closed loop against the BDF solution at identical times.
     ! The variational solver reconstructs loads, not just the trajectory.
     vi%substeps = 50
+    vi%linear_solver = VI_BANDED
     call vi%solve(model, solution(:,1), solution(1,2:), status)
     if (status /= VI_SUCCESS) error stop "variational loop failure"
     results = vi%get_ode_results()

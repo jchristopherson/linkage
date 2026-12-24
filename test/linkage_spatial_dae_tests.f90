@@ -3,7 +3,7 @@
 program linkage_spatial_dae_tests
     use iso_fortran_env, only : real64
     use linkage
-    use diffeq, only : ggl_container, bdf, ode_callback_error
+    use diffeq, only : ggl_container, bdf, ode_callback_error, ode_results
     use test_support, only : check_close, finish_tests
     implicit none
     real(real64), parameter :: x(3) = [1.0d0, 0.0d0, 0.0d0]
@@ -248,6 +248,12 @@ contains
         type(linkage_results) :: history
         type(joint_reaction) :: a, b
         real(real64) :: q(14), position(3,7)
+        type(spatial_mechanism) :: model
+        type(variational_integrator) :: vi
+        type(ode_results) :: raw
+        real(real64), allocatable :: dense(:,:), band(:,:)
+        real(real64), parameter :: grid(3) = [0.0d0,0.01d0,0.02d0]
+        integer :: i
 
         bodies(1)%frames = [rigid_pose(-x-y), rigid_pose(x+y)]
         bodies(2)%frames = [rigid_pose(x-y), rigid_pose(y-x)]
@@ -267,5 +273,20 @@ contains
         a = history%joint_reaction(2, 3, on_a=.true.)
         b = history%joint_reaction(2, 3)
         call check_close("internal balance", a%force, -b%force)
+
+        ! Compare both GGL multiplier blocks, including the norm rows.
+        call model%initialize(assembly)
+        vi%linear_solver = VI_DENSE
+        call vi%solve(model, grid, [q,0.0d0*q])
+        raw = vi%get_ode_results()
+        dense = raw%to_matrix()
+        vi%linear_solver = VI_BANDED
+        call vi%solve(model, grid, [q,0.0d0*q])
+        raw = vi%get_ode_results()
+        band = raw%to_matrix()
+        do i = 1, size(grid)
+            call check_close("spatial loop graph solve", band(i,:), &
+                dense(i,:), 1.0d-10)
+        end do
     end subroutine
 end program

@@ -292,7 +292,7 @@ It uses a symmetric discrete kinetic action with half-step endpoint loads,
 not the paper's graph factorization. In the planar case the update reduces
 to constrained velocity Verlet (RATTLE). In space the
 [quaternion momentum map](../dynamics/README.md#discrete-rotational-momentum)
-replaces the constant rotational mass. Both use two dense Newton solves:
+replaces the constant rotational mass. Both use two Newton stages:
 
 1. Find the chord velocity and starting constraint impulse that give a
    closed pose at the next time, including all prescribed targets.
@@ -300,11 +300,72 @@ replaces the constant rotational mass. Both use two dense Newton solves:
    `Gv + g_t = 0`. Damping and speed-dependent motor loads are evaluated
    implicitly. Only their velocity derivatives use finite differences.
 
-Step impulses are internal. At each stored sample, DIFFEQ's GGL multiplier
-initializer solves the continuous acceleration balance for instantaneous
+Step impulses are internal. At each stored sample, the solver uses the
+continuous GGL equations to recover instantaneous
 `lambda` and the kinematic correction `mu`. This makes the same joint and
 actuator load queries available as for the DAE solvers. Neither multiplier
 is fed into the next variational step.
+
+### Linear solvers and profiling
+
+Set `solver%linear_solver` before calling `solve`:
+
+- `VI_DENSE` uses pivoted dense LU and DIFFEQ's multiplier initializer.
+  Use this as a reference, particularly for small or highly connected models.
+- `VI_BANDED` orders moving bodies by reverse Cuthill-McKee, places each
+  constraint after its last endpoint and uses pivoted LAPACK band LU.
+  The graph includes loop joints, prescribed rows, quaternion norms and
+  speed-dependent load couplings. Ground adds no unknown. The ordering
+  is built once per solve, not inferred from zeros in the starting pose.
+- `VI_AUTO` (default) keeps dense LU below order `N = n + m = 40`.
+  Otherwise it selects banded LU if `3*w + 1 < N`, where `w` is the
+  reordered half-bandwidth. This counts pivot fill space. It is a storage
+  heuristic, not a guarantee of faster execution.
+
+The banded path also solves two systems at each output. With
+`K(A) = [A, G^T; G, 0]` and `r = Gv + g_t`, they are
+`K(I) [qdot-v; -mu] = [0; -r-g]` and
+`K(M) [vdot; lambda] = [F; -DG[qdot]v-g_tt-r]`. These use the adapter's
+unit stabilization rates and continuous forces, including gyroscopic terms.
+They avoid forming dense constraint products without dropping any samples.
+Mass and Jacobian assembly are still dense. This is not a fully sparse
+integrator or the paper's exact graph factorization.
+
+For example, in the spring rotor above, add the declaration alongside
+`solver` and replace the solve call with:
+
+```fortran
+type(variational_profile) :: timing
+
+solver%linear_solver = VI_BANDED
+call solver%solve(model, [0.0d0,0.5d0,1.0d0], [q,v], status, timing)
+if (status /= VI_SUCCESS) error stop "Variational step failed"
+print *, "Method and half-bandwidth:", timing%method, timing%bandwidth
+print *, "Total, setup, recovery (s):", timing%total, timing%setup, &
+    timing%recovery
+print *, "Newton linear algebra, other step work (s):", timing%linear, &
+    timing%steps - timing%linear
+print *, "Inertia, constraints, forces, residuals (s):", timing%inertia, &
+    timing%constraints, timing%forces, timing%residuals
+```
+
+`total` includes validation and storage. `setup` covers ordering and
+workspace allocation. `linear` is **inside** `steps` and measures packing,
+factorization and solution, not derivative evaluation. `recovery` covers
+both output balances. Four non-overlapping timers break down the rest
+of `steps`:
+
+- `inertia`: mass assembly, discrete momenta and tangent preparation.
+- `constraints`: constraint values, Jacobians and prescribed derivatives.
+- `forces`: external loads and speed-dependent finite differences.
+- `residuals`: initial momentum and Newton right-hand sides, including
+  matrix-vector products.
+
+Updates, convergence checks and overhead remain in `steps` but outside
+these categories. Without ordering, `bandwidth` reports the dense
+bound `N-1`. Omit `profile` to skip timing. For concurrent simulations use
+separate integrators and thread-safe callbacks. See the
+[timing and threading study](../../benchmarks/baseline.md).
 
 ### Diagnostics and failures
 

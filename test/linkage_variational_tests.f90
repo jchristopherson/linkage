@@ -13,6 +13,7 @@ program linkage_variational_tests
     call damped_rotor()
     call spinning_body()
     call conical_pendulum()
+    call graph_recovery()
     call failures()
     call finish_tests()
 contains
@@ -161,6 +162,85 @@ contains
     end subroutine
 
 ! ------------------------------------------------------------------------------
+    subroutine graph_recovery()
+        !! Scramble link IDs and add a disconnected grounded rotor. The
+        !! damper spans non-neighboring links, not just the pin graph.
+        integer, parameter :: ids(12) = [1,8,2,9,3,10,4,11,5,12,6,7]
+        real(real64), parameter :: x(3) = [1.0d0,0.0d0,0.0d0]
+        real(real64), parameter :: y(3) = [0.0d0,1.0d0,0.0d0]
+        real(real64), parameter :: times(3) = [0.0d0,0.01d0,0.02d0]
+        type(rigid_body) :: bodies(13)
+        type(joint) :: edges(13)
+        type(force_element) :: damper(1)
+        type(mechanism) :: assembly
+        type(planar_mechanism) :: model
+        type(variational_integrator) :: solver
+        type(variational_profile) :: profile
+        type(ode_results) :: raw
+        real(real64) :: initial(78)
+        real(real64), allocatable :: dense(:,:), band(:,:)
+        integer :: i, j, prev, status
+
+        initial = 0.0d0
+        prev = 0
+        do i = 1, size(ids)
+            j = ids(i)
+            bodies(j)%frames = [rigid_pose(-x),rigid_pose(x),rigid_pose(y)]
+            edges(i) = joint(revolute_joint,prev,j,merge(1,2,i==1),1)
+            initial(3*j-2) = 2*i-1
+            prev = j
+        end do
+        bodies(13)%frames = [rigid_pose()]
+        edges(13) = joint(revolute_joint,0,13)
+        damper(1) = force_element(body_a=ids(1),body_b=ids(12), &
+            frame_a=3,frame_b=3,damping=4.0d0)
+        call assembly%initialize(bodies, edges, [rigid_pose()], -9.81d0*y, &
+            damper)
+        call model%initialize(assembly)
+        ! A small admissible pin error makes the sign of mu observable.
+        solver%tolerance = 1.0d-9
+        initial(37) = 5.0d-10
+        solver%linear_solver = VI_DENSE
+        call solver%solve(model, times, initial)
+        raw = solver%get_ode_results()
+        dense = raw%to_matrix()
+        solver%linear_solver = VI_AUTO
+        call solver%solve(model, times, initial, profile=profile)
+        if (profile%method /= VI_BANDED) error stop "narrow graph"
+        if (profile%steps < profile%linear + profile%inertia + &
+            profile%constraints + profile%forces + profile%residuals .or. &
+            profile%total < profile%steps) error stop "profile overlap"
+        raw = solver%get_ode_results()
+        band = raw%to_matrix()
+        do i = 1, size(times)
+            call check_close("graph state and loads", band(i,:), &
+                dense(i,:), 1.0d-11)
+        end do
+
+        ! A star has a wide front. Reusing the solver must not reuse the
+        ! previous ordering even though the matrix dimensions are unchanged.
+        do i = 2, 13
+            edges(i) = joint(revolute_joint,1,i,2,1)
+            initial(3*i-2) = 3.0d0
+        end do
+        initial(37) = 2.0d0
+        call assembly%initialize(bodies, edges, [rigid_pose()], -y)
+        call model%initialize(assembly)
+        call solver%solve(model, times, initial, profile=profile)
+        if (profile%method /= VI_DENSE) error stop "wide graph"
+
+        ! Duplicate rows make the first sample's multiplier solve singular.
+        edges(3) = edges(2)
+        call assembly%initialize(bodies, edges, [rigid_pose()], -y)
+        call model%initialize(assembly)
+        solver%linear_solver = VI_BANDED
+        call solver%solve(model, times, initial, status)
+        raw = solver%get_ode_results()
+        if (status /= VI_LOAD_FAILURE .or. raw%count() /= 0) &
+            error stop "singular graph recovery"
+    end subroutine
+
+! ------------------------------------------------------------------------------
     subroutine failures()
         !! Reject inconsistent input and never publish an unconverged step.
         type(mechanism) :: assembly
@@ -174,6 +254,10 @@ contains
         call assembly%initialize(body, [joint ::], [rigid_pose ::], zero)
         call model%initialize(assembly)
         initial = [zero,1.0d0,zero,zero,0.0d0,z]
+        solver%linear_solver = -1
+        call solver%solve(model, [0.0d0,0.1d0], initial, status)
+        if (status /= VI_INVALID_INPUT) error stop "invalid factorization"
+        solver%linear_solver = VI_BANDED
         solver%max_iterations = 1
         call solver%solve(model, [0.0d0,0.1d0], initial, status)
         raw = solver%get_ode_results()

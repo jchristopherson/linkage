@@ -31,6 +31,7 @@ module linkage_spatial
         procedure :: initialize
         procedure :: coordinate_count
         procedure :: constraint_count
+        procedure :: constraint_bodies
         procedure :: constraints
         procedure :: jacobian
         procedure :: curvature
@@ -99,6 +100,31 @@ contains
             !! Model to inspect.
         m = this%joint_rows + this%coordinate_count()/7 + this%motion_count()
     end function
+
+! ------------------------------------------------------------------------------
+    subroutine constraint_bodies(this, endpoints)
+        !! Report the two endpoint IDs of each joint or unit-norm row.
+        !! Zero denotes ground or an unused endpoint. Motion rows are
+        !! filled separately from the element definitions.
+        class(spatial_mechanism), intent(in) :: this
+            !! Initialized spatial mechanism.
+        integer, intent(out) :: endpoints(:,:)
+            !! Two by constraint count, in the same order as the Jacobian.
+        integer :: i
+
+        if (any(shape(endpoints) /= [2,this%constraint_count()])) &
+            error stop "spatial: constraint endpoint dimensions"
+        endpoints = 0
+        do i = 1, size(this%joints)
+            associate (c => this%joints(i))
+                endpoints(1,c%first:c%last) = c%edge%body_a
+                endpoints(2,c%first:c%last) = c%edge%body_b
+            end associate
+        end do
+        do i = 1, size(this%bodies)
+            endpoints(1,this%joint_rows+i) = i
+        end do
+    end subroutine
 
 ! ------------------------------------------------------------------------------
     subroutine check_state(this, q)

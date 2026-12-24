@@ -203,6 +203,7 @@ contains
 
         ! A prescribed angle determines the trajectory exactly. Both
         ! solvers should recover the same instantaneous drive effort.
+        vi%linear_solver = VI_BANDED
         vi%substeps = 4
         if (spatial) then
             call vi%solve(space, times, [zero,p%to_array(),zero, &

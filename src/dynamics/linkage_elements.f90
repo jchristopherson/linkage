@@ -73,6 +73,7 @@ module linkage_elements
         procedure :: reduce_elements
         procedure :: motion_count
         procedure :: velocity_dependent
+        procedure :: element_connectivity
         procedure :: element_count
         procedure :: motion_rows
         procedure :: time_derivatives
@@ -189,6 +190,34 @@ contains
         n = 0
         if (allocated(this%items)) n = size(this%items)
     end function
+
+! ------------------------------------------------------------------------------
+    subroutine element_connectivity(this, endpoints, adjacent)
+        !! Complete the Newton graph. A prescribed element adds a constraint
+        !! row; a rate-dependent load can couple the two body tangent blocks.
+        class(element_set), intent(in) :: this
+            !! Compiled equations.
+        integer, intent(inout) :: endpoints(:,:)
+            !! Two body IDs per constraint, with motion rows last.
+        logical, intent(inout) :: adjacent(:,:)
+            !! Moving-body adjacency, excluding ground.
+        integer :: i, a, b, j
+
+        do i = 1, this%element_count()
+            associate (c => this%items(i))
+                a = c%link%edge%body_a
+                b = c%link%edge%body_b
+                if (c%row > 0) then
+                    j = size(endpoints,2) - this%rows + c%row
+                    endpoints(:,j) = [a,b]
+                else if (min(a,b) > 0 .and. (c%law%damping /= 0.0d0 &
+                    .or. associated(c%law%command))) then
+                    adjacent(a,b) = .true.
+                    adjacent(b,a) = .true.
+                end if
+            end associate
+        end do
+    end subroutine
 
 ! ------------------------------------------------------------------------------
     logical function velocity_dependent(this) result(active)

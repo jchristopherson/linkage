@@ -66,6 +66,26 @@ DIFFEQ methods. The last uses a fixed step chosen by the user.
   matching times, such as peak joint loads or the timing of a swing.
   [Small constraint residuals do not guarantee accurate timing](#constraint-drift-and-phase-drift).
 
+### Solver performance
+
+See the [five-integrator timing comparison](benchmarks/baseline.md#five-integrators-at-the-same-accuracy-target)
+for a wide hub and a narrow chain at the same sampled accuracy target.
+The remaining benchmarks compare linear solvers **within** the fixed-step
+variational integrator.
+
+The default `VI_AUTO` uses graph-ordered banded LU when the Newton system
+has at least 40 unknowns and the band factors take less space than dense
+LU. Long chains and narrow loops benefit most. Use `VI_DENSE` to check a
+solution against dense LU and DIFFEQ reaction recovery, or `VI_BANDED`
+to force the graph path. This changes the linear algebra, not the step size.
+
+On the [benchmark host](benchmarks/baseline.md), a 128-link planar chain
+took 33 ms instead of 261 ms, including instantaneous loads. For parameter
+sweeps, four independent OpenMP workers delivered about three times the
+throughput of one. Four BLAS threads did **not** improve a single banded
+trajectory. See [profiling a solve](src/solvers/README.md#linear-solvers-and-profiling)
+and [running the benchmarks](benchmarks/README.md) to check your model.
+
 ## Examples
 
 ### One pendulum, two integrators: BDF and variational
