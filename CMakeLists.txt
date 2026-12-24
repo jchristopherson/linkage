@@ -7,14 +7,19 @@ project(
 set(CMAKE_Fortran_STANDARD 2018)
 set(CMAKE_Fortran_STANDARD_REQUIRED TRUE)
 
-# Intel Fortran places automatic and temporary arrays on the stack, where those
-# of a large model overflow the limit (1 MB by default on Windows). Set this
-# before the dependencies are added, as they work on arrays of the same size.
+# Apply these before dependencies are added: numerical calculations require
+# value-safe optimizations, and large temporary arrays can overflow the stack.
 if(CMAKE_Fortran_COMPILER_ID MATCHES "Intel|IntelLLVM")
   if(WIN32)
-    add_compile_options($<$<COMPILE_LANGUAGE:Fortran>:/heap-arrays>)
+    add_compile_options(
+      $<$<COMPILE_LANGUAGE:Fortran>:/heap-arrays>
+      $<$<COMPILE_LANGUAGE:Fortran>:/fp:precise>
+    )
   else()
-    add_compile_options($<$<COMPILE_LANGUAGE:Fortran>:-heap-arrays>)
+    add_compile_options(
+      $<$<COMPILE_LANGUAGE:Fortran>:-heap-arrays>
+      "$<$<COMPILE_LANGUAGE:Fortran>:SHELL:-fp-model precise>"
+    )
   endif()
 endif()
 

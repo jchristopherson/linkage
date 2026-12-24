@@ -8,6 +8,7 @@ program linkage_planar_dae_tests
     use test_support, only : check_close, finish_tests
     implicit none
     type(rigid_body) :: bodies(3)
+    type(rigid_body) :: translated_bodies(2)
     type(rigid_pose) :: pose
     type(planar_revolute_joint) :: joints(4)
     type(mechanism) :: assembly
@@ -229,10 +230,9 @@ program linkage_planar_dae_tests
         error stop 'expected singular configuration Jacobian'
     call check_close('singular solve retains estimate', q_offset, &
         [0.0d0, 0.0d0, 0.0d0])
-    bodies(1:2) = rigid_body()
     joints(1) = planar_revolute_joint(1, 2, &
         [0.5d0, 0.0d0, 0.0d0], [-0.5d0, 0.0d0, 0.0d0])
-    call translated_model%initialize(bodies(1:2), joints(1:1), &
+    call translated_model%initialize(translated_bodies, joints(1:1), &
         [0.0d0, 0.0d0])
     translated_q = [1.0d16, 0.0d0, 0.0d0, 1.0d16, 0.0d0, 0.0d0]
     call translated_model%constraints(translated_q, g_offset)
