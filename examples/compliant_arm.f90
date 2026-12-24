@@ -3,6 +3,10 @@
 program compliant_arm
     !! Prescribe the shoulder of a horizontal arm and let a torsional
     !! spring and damper govern the elbow. All quantities use SI units.
+    !!
+    !! The shoulder moves for one second, then holds for three seconds.
+    !! Watch the tool after the shoulder stops: the elbow is still free
+    !! to swing, so the drive must supply torque even while stationary.
     use iso_fortran_env, only : real64
     use linkage, only : rigid_body, rigid_pose, mechanism, joint, &
         revolute_joint, force_element, planar_mechanism, &
@@ -33,59 +37,118 @@ program compliant_arm
     real(real64) :: drift(n,2), target(3), acc(n,3)
     integer :: i, next_panel
 
-    ! Origins are mass centers. Only the central z inertia enters the
-    ! planar equations. The second frame on link 2 is the tool point.
+    ! 1. Build the arm from two uniform slender links.
+    !
+    ! Each link has its own coordinate system centered at its mass center.
+    ! Frame 1 is half a length along local -x and frame 2 along local +x.
+    ! These offsets rotate with the link. For motion in the xy plane, only
+    ! the moment of inertia about the center's z axis is needed.
     do i = 1, 2
         bodies(i)%mass = mass(i)
         bodies(i)%inertia(3,3) = mass(i)*length(i)**2/12.0d0
         bodies(i)%frames = [rigid_pose(-0.5d0*length(i)*x), &
             rigid_pose(0.5d0*length(i)*x)]
     end do
+
+    ! joint(kind, body A, body B, frame on A, frame on B)
+    ! Body 0 is ground. Pin the near end of link 1 to the ground origin,
+    ! then join its far end to the near end of link 2. The remaining
+    ! frame (link 2, frame 2) is the tool point.
     pins(1) = joint(revolute_joint, 0, 1, 1, 1)
     pins(2) = joint(revolute_joint, 1, 2, 2, 1)
+
+    ! 2. Prescribe the shoulder motion, not the shoulder torque.
+    !
+    ! The hinge number indexes pins, not bodies. The solver calls sweep
+    ! for the required angle, speed and acceleration at each trial time.
+    ! The torque needed to follow that motion is an output of the solve.
     elements(1)%hinge = 1
     elements(1)%motion => sweep
-    ! Separate elements expose the two contributions to elbow torque.
+
+    ! At the elbow, both elements act on the same relative angle. The
+    ! spring pulls the links toward alignment (rest angle zero); the
+    ! damper opposes relative rotation. Separate entries let us plot
+    ! -k*angle and -c*speed independently. Units: N m/rad and N m s/rad.
     elements(2) = force_element(hinge=2, stiffness=10.0d0)
     elements(3) = force_element(hinge=2, damping=0.9d0)
+
+    ! The physical assembly has one ground frame at the origin and no
+    ! in-plane gravity. Reduce it to planar equations, then give DIFFEQ
+    ! the callbacks for the differential-algebraic equations (DAE).
     call assembly%initialize(bodies, pins, [rigid_pose()], 0.0d0*x, elements)
     call model%initialize(assembly)
     call configure_planar_dae(model, dae)
 
-    ! Start fully extended along +x, with zero speed and spring preload.
+    ! 3. Start at rest, fully extended along world +x.
+    !
+    ! DIFFEQ stores [coordinates, velocities, force multipliers, kinematic
+    ! multipliers]. Each link contributes [x_center, y_center, angle] to
+    ! the first block. Thus entries 1 and 4 are the two center x positions.
+    ! Both y positions, both angles and all velocities start at zero.
     allocate(state(dae%get_state_count()))
     state = 0.0d0
     state(1) = length(1)/2
     state(4) = length(1) + length(2)/2
+
+    ! Initialization solves for the multipliers, not the starting pose.
+    ! Check that the chosen positions and velocities satisfy both pins
+    ! and the shoulder profile. Pass the same model to every DAE call.
     call dae%initialize_multipliers(0.0d0, state, args=model, err=err)
     if (err%error_flag /= 0) error stop "Arm multiplier initialization failed"
     if (.not.dae%validate_initial_conditions(0.0d0, state, 1.0d-9, &
         args=model)) error stop "Inconsistent initial arm configuration"
+
+    ! 4. Request output every 5 ms over four seconds. The integrator can
+    ! take smaller internal steps to meet the error tolerances. The step
+    ! limit also keeps it from stepping over a large part of the sweep.
     time = [(4.0d0*(i-1)/(n-1), i=1,n)]
     call solver%set_absolute_tolerance(1.0d-9)
     call solver%set_relative_tolerance(1.0d-9)
     call solver%set_maximum_step_size(0.005d0)
     call solver%solve(dae, time, state, args=model, err=err)
     if (err%error_flag /= 0) error stop "Arm integration failed"
+
+    ! Pair the numerical solution with the model to recover physical
+    ! quantities. Each history row corresponds to one stored time.
+    ! The two drift columns track the largest position and velocity
+    ! constraint errors, including errors in the prescribed motion.
     call history%initialize(model, solver%get_ode_results())
     if (history%count() /= n) error stop "Incomplete arm history"
     time = history%time()
     drift = history%constraint_error()
     if (maxval(drift) > 1.0d-6) error stop "Excessive arm constraint drift"
 
+    ! 5. Recover joint angles, tool position and loads.
+    !
+    ! Joint angles measure B relative to A in radians. The elbow angle
+    ! is therefore zero when the two links point in the same direction.
     shoulder = history%joint_angle(1)
     elbow = history%joint_angle(2)
+
+    ! In contrast, pose(:,3) is link 2's absolute angle (shoulder + elbow).
+    ! Rotate the half-length from its center to the tool by that angle,
+    ! then add the center's world coordinates to get the tool position.
     pose = history%body_position(2)
     tip(:,1) = pose(:,1) + 0.5d0*length(2)*cos(pose(:,3))
     tip(:,2) = pose(:,2) + 0.5d0*length(2)*sin(pose(:,3))
+
+    ! Element IDs follow the elements array. These are signed torques
+    ! on side B, positive counterclockwise, not moments from the pins.
     drive = history%element_effort(1)
     spring = history%element_effort(2)
     damper = history%element_effort(3)
+
+    ! Joint IDs follow the pins array. By default the force acts on B:
+    ! link 1 at the shoulder and link 2 at the elbow. Columns 1 and 2
+    ! are world x and y. Use on_a=.true. for the opposite reaction.
     base = history%joint_force_history(1)
     pin = history%joint_force_history(2)
 
-    ! With no in-plane gravity, the pin is the only force on link 2.
-    ! Its moment and the two element torques must balance angular inertia.
+    ! 6. Check shoulder tracking and the moment balance about link 2's
+    ! center. The ideal pin transmits no couple, but its force acts at
+    ! r = -L/2 * [cos(angle), sin(angle)] from the center. Add its moment
+    ! r_x*F_y - r_y*F_x to the spring and damper torques. The sum should
+    ! equal the central inertia times angular acceleration, acc(:,3).
     acc = history%body_acceleration(2)
     do i = 1, n
         target = sweep(time(i))
@@ -103,6 +166,9 @@ program compliant_arm
     print *, "Peak shoulder and elbow loads (N):", &
         maxval(hypot(base(:,1),base(:,2))), maxval(hypot(pin(:,1),pin(:,2)))
 
+    ! 7. Write three FPLOT figures in the working directory. Each panel
+    ! uses the same time samples but its own vertical scale. Convert to
+    ! degrees only for display; the dynamics and trigonometry use radians.
     next_panel = 1
     call motion%initialize(2, 2, GNUPLOT_TERMINAL_PNG, width=1300, &
         height=820, fname="arm_motion.png")
@@ -141,10 +207,14 @@ contains
         real(real64) :: target(3), u
             !! Angle, angular velocity and angular acceleration; scaled time.
 
+        ! Clamp normalized time to [0,1] so the shoulder holds its final
+        ! angle after the sweep. The next two derivatives are with respect
+        ! to time, hence the factors 1/duration and 1/duration**2.
         u = min(1.0d0, max(0.0d0, t/duration))
         target(1) = u**3*(10 - 15*u + 6*u**2)
         target(2) = 30*u**2*(1-u)**2/duration
         target(3) = 60*u*(1-u)*(1-2*u)/duration**2
+        ! Scale the unit rise and both derivatives to a 60-degree move.
         target = (pi/3)*target
     end function
 
@@ -152,10 +222,15 @@ contains
     subroutine panel(figure, row, col, title, units, values, line)
         !! Give each signal its own vertical scale over the same time span.
         type(multiplot), intent(inout) :: figure
+            !! Destination figure, initialized by the main program.
         integer, intent(in) :: row, col
+            !! One-based location in the figure's grid.
         character(*), intent(in) :: title, units
+            !! Panel title and vertical axis label.
         real(real64), intent(in) :: values(:)
+            !! One value per sample in the shared time array.
         type(color), intent(in) :: line
+            !! Color of the plotted curve.
 
         ! Keep the panel data alive until FPLOT draws the complete figure.
         associate (plot => panels(next_panel))
