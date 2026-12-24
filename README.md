@@ -1,27 +1,257 @@
-# linkage
-A modern Fortran linkage modeling library for the analysis and study of the kinematics and dynamics of serial and parallel mechanisms.
+# LINKAGE
 
-The [mechanism model](src/kernel/README.md) connects rigid bodies through
-reusable attachment frames. It supports seven spatial joint definitions and
-identifies closed loops. Planar revolute mechanisms can be reduced to an
-xy model for configuration solves and diffeq-based dynamics. The
-[results container](src/solvers/README.md#mechanical-results) provides
-motion histories, energy, constraint drift and [joint loads](src/dynamics/README.md).
-The [spatial DAE adapter](src/solvers/README.md#spatial-dynamics) uses
-quaternions and all seven joint types for open or closed mechanisms with
-independent constraints. Both adapters support gravity, ideal joint reactions,
-[linear and torsional springs, dampers and motors](src/dynamics/README.md#force-elements),
-and [prescribed lengths and angles](src/solvers/README.md#prescribed-motion).
+LINKAGE is a Fortran 2018 library for the **kinematics and dynamics of
+rigid-body mechanisms**. Describe the links, where they connect and what
+drives them. You can then trace a four-bar coupler path, predict how an arm
+responds to a motor torque, or calculate the torque and bearing loads needed
+to follow a prescribed motion.
 
-For either model, choose a DIFFEQ integrator or the
-[fixed-step variational integrator](src/solvers/README.md#fixed-step-variational-integration).
-The latter advances constrained positions and momenta directly. It returns
-the same `ode_results` layout, including solver statistics and instantaneous
-reaction loads at the requested output times.
+**New here?** [Run a first simulation](#your-first-simulation) ·
+[Build and install](#build-test-and-install) ·
+[Use LINKAGE in another project](#use-linkage-in-another-project)
 
-The Fortran GGL adapter requires DIFFEQ 3.7.0 or later. If CMake cannot
-find a compatible installation, it fetches [DIFFEQ v3.7.0](https://github.com/jchristopherson/diffeq/releases/tag/v3.7.0).
-Rebuild dependent binaries when upgrading from 3.6.x.
+**Modeling:** [Supported problems](#what-can-i-model) ·
+[Architecture and API](#architecture-and-api) ·
+[Examples with plots](#examples)
+
+**Numerics:** [Choosing a solver](#choosing-a-solver) ·
+[Solver limitations](#setting-up-and-checking-a-solve) ·
+[Performance](#solver-performance) · [Threading](#openmp-and-threading) ·
+[Benchmarks](benchmarks/baseline.md)
+
+## What can I model?
+
+| If you know… | You can find… | Start with |
+| --- | --- | --- |
+| Joint displacements in a serial chain | Where the next body or tool is | [Arm with a slider](src/kernel/README.md#serial-example-a-rotating-arm-with-a-slider) |
+| A crank angle and an initial assembly configuration | The remaining planar positions and a coupler path | [Four-bar linkage](#planar-four-bar-linkage) |
+| Initial positions, speeds and applied loads | How a mechanism moves and what its joints carry | [Spatial pendulum](#spatial-conical-pendulum) |
+| A desired length or angle over time | Required actuator effort and the response of unpowered joints | [Driven arm](#two-link-arm-with-a-driven-shoulder-and-a-spring-damped-elbow) |
+
+Build **serial chains, branches, parallel linkages and closed loops** by
+connecting bodies to each other or to ground. The model identifies joints
+that close loops. A closed graph does not guarantee independent equations:
+avoid redundant constraints and check for singular configurations.
+
+- **Planar (2D):** Motion is in the xy plane with revolute pins about z.
+  Use this reduction for pin-jointed mechanisms such as four-bars. It
+  supports both position closure and time integration.
+- **Spatial (3D):** Use fixed, revolute, prismatic, cylindrical, universal,
+  spherical or planar joints. A planar *joint* allows two translations and
+  one rotation in a spatial model. It does not select the 2D solver. For
+  example, use a spatial prismatic joint for a slider. See the
+  [local axes and allowed motions](src/kernel/README.md#joint-conventions).
+
+### Loads, motors and prescribed motion
+
+The distinction is **which quantity you supply**. Apply a torque to predict
+rotation; prescribe rotation to calculate the required torque.
+
+| Input | How to define it |
+| --- | --- |
+| Gravity | Supply a world acceleration vector, e.g. `[0.0d0,-9.81d0,0.0d0]`. |
+| Linear spring, damper or motor | Connect two attachment frames on different bodies, including ground. Force acts along the line between their origins. |
+| Torsional spring, damper or rotary motor | Set `hinge` to the index of a revolute joint. Torque acts about its local z axis. |
+| Constant or controlled effort | Set `motor` for a constant force or torque. Add a `command(t,position,speed)` callback for a time history or feedback law. |
+| Prescribed motion | Set `motion` to a function of time returning `[position,speed,acceleration]` for a frame separation or revolute angle. |
+
+Combine spring, damper and motor terms in one `force_element`, or use
+separate elements to inspect each contribution. A prescribed drive must
+be a separate element. The [force law and feedback example](src/dynamics/README.md#force-elements)
+and [prescribed drive example](src/solvers/README.md#prescribed-motion)
+show both approaches. The [compliant arm](#two-link-arm-with-a-driven-shoulder-and-a-spring-damped-elbow)
+uses a smooth quintic move followed by a hold.
+
+## Your first simulation
+
+Save this complete program as `main.f90`. It needs no plotting library.
+If LINKAGE is not installed yet, follow the [build instructions](#build-test-and-install)
+and then [compile this program](#use-linkage-in-another-project).
+
+A rotor turns about a pin through its mass center. A torsional spring
+pulls it back toward zero. The default body has unit mass, its mass
+center at the body origin and unit inertia about z. Release it from
+one radian with no initial speed, gravity or damping.
+
+```fortran
+program rotor
+    use iso_fortran_env, only : real64
+    use linkage
+    implicit none
+    real(real64), parameter :: zero(3) = 0.0d0
+    type(rigid_body) :: body(1)
+    type(mechanism) :: assembly
+    type(planar_mechanism) :: model
+    type(variational_integrator) :: solver
+    type(linkage_results) :: history
+
+    ! Pin the mass center to ground. Joint 1 has a 4 N m/rad spring.
+    body(1)%frames = [rigid_pose()]
+    call assembly%initialize(body, [joint(revolute_joint,0,1)], &
+        [rigid_pose()], zero, [force_element(hinge=1, stiffness=4.0d0)])
+    call model%initialize(assembly)
+
+    ! Start at [x,y,angle] = [0,0,1] with all three rates zero.
+    solver%substeps = 20
+    call solver%solve(model, [0.0d0,0.5d0,1.0d0], [zero(1:2),1.0d0,zero])
+    call history%initialize(model, solver%get_ode_results())
+    print *, history%time()
+    print *, history%joint_angle(1)
+end program
+```
+
+The first line prints times `0.0, 0.5, 1.0` seconds. The second prints
+angles of approximately `1.0000, 0.5402, -0.4163` radians. The negative
+angle means the rotor has swung past equilibrium. The exact angle here
+is `cos(2*t)`. Try doubling `substeps` to see the numerical answer approach
+it without changing the output times.
+
+This example uses the fixed-step integrator because it accepts the
+physical state directly. Each 0.5 s interval contains 20 steps of 0.025 s.
+Omitting `status` stops the program on failure. For recoverable errors,
+see [diagnostics and partial results](src/solvers/README.md#diagnostics-and-failures).
+
+## Architecture and API
+
+Start with `use linkage`. The [umbrella module](src/linkage.f90) exposes
+the modeling, variational solver and results types. For an adaptive
+integrator, also import the solver and DAE types from `diffeq`. You do
+not need to assemble matrices or implement joint equations to get started.
+
+| Step | Types and calls to look for | What they do |
+| --- | --- | --- |
+| 1. Describe the hardware | `rigid_body`, `rigid_pose`, `joint`, `force_element` | Set mass properties, attachment frames, connections and loads. |
+| 2. Assemble it | `mechanism%initialize` | Copy the physical definition, including ground frames and gravity, and identify loops. |
+| 3. Choose the equations | `planar_mechanism%initialize` or `spatial_mechanism%initialize` | Build an analysis model from the same assembly. For planar positions alone, call `solve_configuration` here. |
+| 4. Advance time | `solver%solve`, `solver%get_ode_results()` | Return the numerical history and solver statistics. The [solver guide](src/solvers/README.md) shows the different initialization calls. |
+| 5. Ask physical questions | `linkage_results%initialize(model, raw)` | Query positions, velocities, accelerations, forces, moments, energy and constraint errors by body, joint or element ID. |
+
+### Conventions to know before changing the example
+
+- **Indices:** Ground is body `0`. Moving bodies, joints, elements and
+  frames start at `1`. In `joint(kind,body_a,body_b,frame_a,frame_b)`,
+  each frame number belongs to its own body and defaults to `1`.
+- **Frames and units:** Body attachments are relative to the body origin;
+  ground attachments are in world coordinates. Specify inertia about the
+  mass center. Use radians and consistent units, for example meters,
+  kilograms and seconds. See [frames and joints](src/kernel/README.md)
+  and [rotations and quaternions](src/kinematics/README.md).
+- **Initial state:** Supply all positions `q`, then all rates `v`, in
+  body order. Each planar body contributes `[x_cm,y_cm,theta]`. Each
+  spatial body contributes `[x_cm,y_cm,z_cm,qw,qx,qy,qz]` and matching
+  rates, **not** three angular velocities. Start with closed joints,
+  unit quaternions and rates consistent with the constraints and drives.
+  See [spatial initialization](src/solvers/README.md#spatial-dynamics).
+- **Results:** Each row is a requested output time. Try
+  `history%body_position(1)`, `history%joint_force_history(1)` or
+  `history%element_effort(1)`. A joint reaction defaults to the load
+  on body B at the attachment in world axes. Use `on_a=.true.` for the
+  other side. Actuator effort is separate from the ideal bearing load.
+  See the [results query table](src/solvers/README.md#mechanical-results).
+- **Ownership:** Reinitialize the assembly and analysis model after
+  changing their inputs. Keep callbacks and the data they refer to alive
+  while using the model or querying results.
+
+For the implementation behind these types, see the [source directory guide](src/README.md).
+
+## Build, test and install
+
+### Dependencies
+
+Use **CMake 3.24 or newer**, a Fortran 2018 compiler with OpenMP support,
+and a C compiler. The commands below use Ninja. Git and network access
+are needed when CMake fetches missing dependencies.
+
+| Dependency | Purpose | How it is obtained |
+| --- | --- | --- |
+| OpenMP for Fortran | Parallel runtime and threading support | Required from the compiler toolchain, even for one thread. |
+| [LINALG](https://github.com/jchristopherson/linalg) | Linear algebra and sparse matrices | CMake requests 4.2.1, otherwise fetches `v4.2.1`. LINALG locates BLAS, LAPACK and ARPACK-NG or fetches reference implementations. |
+| [autodiff](https://github.com/jchristopherson/autodiff) | Derivatives of spatial constraints | CMake requests 1.1, otherwise fetches `main`. |
+| [DIFFEQ](https://github.com/jchristopherson/diffeq) | Differential-algebraic equation (DAE) integration and numerical results | CMake requests 3.7.0, otherwise fetches `v3.7.0`. Rebuild dependent binaries when upgrading from 3.6.x. |
+| [FPLOT](https://github.com/jchristopherson/fplot) and [Gnuplot](https://gnuplot.info/) | Example plots only | CMake requests FPLOT 1.11 or fetches `v1.12.0`. Install Gnuplot separately with PNG support. |
+
+### Build from source
+
+From the repository root, using a single-configuration generator:
+
+```sh
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+cmake --build build
+ctest --test-dir build -R "^linkage[.]" --output-on-failure
+cmake --install build --prefix "$HOME/linkage-install"
+```
+
+Choose a writable prefix outside the source tree. The install includes
+the library, Fortran module files and CMake package. The test filter
+selects LINKAGE tests; omit `-R "^linkage[.]"` to include tests discovered
+from dependencies. The `gfortran-debug-static`, `gfortran-debug-shared`,
+`ifx-debug-static` and `ifx-debug-shared` configure presets also enable tests.
+
+Add these options to the configure command as needed:
+
+| Option | Effect |
+| --- | --- |
+| `-DBUILD_SHARED_LIBS=ON` | Build shared libraries instead of static libraries. |
+| `-DBUILD_LINKAGE_EXAMPLES=ON` | Build the [four plotting programs](#reproducing-the-plots). |
+| `-DBUILD_LINKAGE_BENCHMARKS=ON` | Build the [timing and profiling program](benchmarks/README.md). |
+| `-DCMAKE_PREFIX_PATH=...` | Search existing installation prefixes for dependency packages. |
+
+### Use LINKAGE in another project
+
+In a separate directory, put the [rotor program](#your-first-simulation)
+in `main.f90` and create this `CMakeLists.txt` beside it:
+
+```cmake
+cmake_minimum_required(VERSION 3.24)
+project(first_linkage LANGUAGES Fortran C)
+find_package(linkage CONFIG REQUIRED)
+add_executable(rotor main.f90)
+target_link_libraries(rotor PRIVATE linkage::linkage)
+```
+
+Use the same Fortran compiler and compatible version as the library:
+compiled `.mod` files are compiler-specific. The imported target supplies
+module search paths and transitive link dependencies.
+
+```sh
+cmake -S . -B out -G Ninja -DCMAKE_PREFIX_PATH="$HOME/linkage-install"
+cmake --build out
+./out/rotor
+```
+
+If dependencies were installed elsewhere, include their prefixes in the
+quoted, semicolon-separated `CMAKE_PREFIX_PATH` list. The installed package
+looks them up; it does not download them. For shared builds, make the
+runtime libraries discoverable as well. For example, on Windows PowerShell
+run `$env:PATH = "$HOME\linkage-install\bin;$env:PATH"` before `.\out\rotor.exe`.
+
+## OpenMP and threading
+
+Start with one thread for a single simulation. The time steps depend on
+each other; increasing the thread count does not run them concurrently.
+A threaded BLAS may accelerate large dense factorizations, but small or
+banded solves may be faster with one thread.
+
+For a parameter sweep, parallelize **independent simulations**. Give
+each worker its own solver, DAE container, working state and results.
+Share only immutable inputs. Callbacks must be deterministic and
+thread-safe: they can run at repeated trial times and during result queries.
+Limit the inner math library to one thread to avoid creating a team
+inside every worker.
+
+For example, to run an OpenMP sweep with four workers and Intel oneMKL
+in PowerShell:
+
+```powershell
+$env:OMP_NUM_THREADS = '4'
+$env:OMP_DYNAMIC = 'FALSE'
+$env:MKL_NUM_THREADS = '1'
+```
+
+`MKL_NUM_THREADS` is specific to oneMKL. Use the equivalent control for
+your BLAS provider. These settings do not create a sweep by themselves;
+see the [OpenMP batch example](benchmarks/variational_benchmark.f90)
+and [thread scaling measurements](benchmarks/baseline.md#independent-simulations).
 
 ## Choosing a solver
 
@@ -100,6 +330,15 @@ trajectory. See [profiling a solve](src/solvers/README.md#linear-solvers-and-pro
 and [running the benchmarks](benchmarks/README.md) to check your model.
 
 ## Examples
+
+| Program | What to look for |
+| --- | --- |
+| [Planar four-bar](#planar-four-bar-linkage) | Follow one assembly branch through a crank revolution and plot the coupler path. |
+| [Conical pendulum](#spatial-conical-pendulum) | Recover the support force of a spherical joint in three dimensions. |
+| [Compliant arm](#two-link-arm-with-a-driven-shoulder-and-a-spring-damped-elbow) | Separate drive torque, spring torque, damping and bearing loads. |
+| [Pendulum solver comparison](#one-pendulum-two-integrators-bdf-and-variational) | Solve one model twice and distinguish phase error from constraint drift. |
+
+[Build the examples and reproduce the plots](#reproducing-the-plots).
 
 ### One pendulum, two integrators: BDF and variational
 
@@ -415,20 +654,3 @@ Each program writes PNGs in its working directory. The solver comparison
 produces `solver_comparison.png` and `solver_differences.png`. The arm produces
 `arm_motion.png`, `arm_torques.png` and `arm_reactions.png`. On Windows,
 the executables have the `.exe` extension.
-
-## Testing
-
-Configure and build with CMake, a Fortran compiler, and the project's
-dependencies, then run the linkage tests with CTest:
-
-```sh
-cmake -S . -B build -DBUILD_TESTING=ON
-cmake --build build
-ctest --test-dir build -R ^linkage[.] --output-on-failure
-```
-
-The `gfortran-debug-static`, `gfortran-debug-shared`, `ifx-debug-static`, and
-`ifx-debug-shared` configure presets also enable testing. CTest may additionally
-discover tests from dependencies; omit `-R` to run all discovered tests.
-Add new test programs to `test/CMakeLists.txt` and use `test_support` for
-finite-aware numerical comparisons.
