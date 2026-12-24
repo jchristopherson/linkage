@@ -1,5 +1,136 @@
 # Integration and mechanical results
 
+## Simple solver and joint-space initialization
+
+`initialize_planar_state` builds a planar model and consistent physical
+state from a revolute-joint assembly:
+
+```fortran
+call initialize_planar_state(assembly, model, guesses, joint_ids, angles, &
+    speeds, q, v, status, time=t0)
+if (status /= INITIAL_SUCCESS) error stop "initialization failed"
+call solve_linkage(model, times, q, v, history, result)
+if (result%code /= SOLVE_SUCCESS) then
+    print *, result%code, result%backend_code
+    error stop "solve failed"
+end if
+```
+
+`guesses` supplies one relative angle in radians per joint, in assembly
+order. It seeds a spanning-tree pose; the initial estimate selects the
+branch of a closed loop. `joint_ids`, `angles`, and `speeds` specify
+joint coordinates and rates. For a grounded model with independent constraint
+rows, normally supply the number of body coordinates minus the number of
+constraints, including prescribed-motion rows. Angles use the same directed attachment-frame
+convention as `history%joint_angle`. The initial time defaults to zero
+and must match the first solver output time when drives are present.
+The initializer solves closure and velocity constraints, including
+prescribed-motion rates. It returns unallocated `q` and `v` on failure;
+`INITIAL_INVALID_INPUT`, `INITIAL_DISCONNECTED`, `INITIAL_SINGULAR`, and
+`INITIAL_NO_CONVERGENCE` distinguish failures; `INITIAL_INCONSISTENT` reports
+incompatible velocity requirements. It does not choose between assembly
+branches. Redundant model constraints can still prevent integration.
+As with `planar_mechanism%initialize`, incompatible planar geometry
+terminates with an error. See the
+[Watt example](../../examples/watt_linkage.f90).
+
+### Spatial and floating initialization
+
+`initialize_spatial_state` accepts all seven joint kinds. Pack one guess for
+each scalar coordinate in joint order, using the
+[joint motion conventions](../kernel/README.md#joint-conventions); a fixed
+joint contributes none. The `coordinates` array selects one-based **scalar
+indices into that packed list**, not joint IDs. For example, a cylindrical
+joint followed by a spherical joint has coordinates `[rz, z, rz, ry, rx]`.
+`values` and `speeds` give the selected coordinates and their time derivatives.
+For multi-axis rotations these are Euler-coordinate rates, **not** angular
+velocity components.
+
+The following complete example initializes a floating two-body linkage:
+
+```fortran
+program floating_linkage
+    use iso_fortran_env, only : real64
+    use linkage
+    implicit none
+    type(rigid_body) :: bodies(2)
+    type(mechanism) :: assembly
+    type(spatial_mechanism) :: model
+    type(floating_base_state) :: base(1)
+    type(linkage_results) :: history
+    type(linkage_solve_status) :: result
+    real(real64), allocatable :: q(:), v(:)
+    integer :: status
+
+    bodies(1)%frames = [rigid_pose([1.0d0,0.0d0,0.0d0])]
+    bodies(2)%frames = [rigid_pose([-1.0d0,0.0d0,0.0d0])]
+    call assembly%initialize(bodies, [joint(cylindrical_joint,1,2)], &
+        [rigid_pose ::], [0.0d0,0.0d0,0.0d0])
+    base(1)%body = 1
+    base(1)%pose = rigid_pose([1.0d0,2.0d0,3.0d0], &
+        quaternion(0.3d0,[0.0d0,1.0d0,0.0d0]))
+    base(1)%linear_velocity = [0.2d0,-0.1d0,0.3d0]
+    base(1)%angular_velocity = [0.1d0,0.2d0,-0.3d0]
+    ! Cylindrical coordinates: rotation about z, translation along z.
+    call initialize_spatial_state(assembly, model, [0.3d0,0.25d0], &
+        [1,2], [0.3d0,0.25d0], [0.4d0,0.1d0], q, v, status, bases=base)
+    if (status /= INITIAL_SUCCESS) error stop "initialization failed"
+    call solve_linkage(model, [0.0d0,0.01d0,0.02d0], q, v, history, result)
+    if (result%code /= SOLVE_SUCCESS) error stop "solve failed"
+    print *, history%body_position(2)
+end program
+```
+
+The optional `bases` argument is also available on `initialize_planar_state`.
+Supply exactly one `floating_base_state` per component disconnected from
+ground by joints. Its `body` identifies a body in that component; `pose`
+is the **body-origin** pose in world coordinates, `linear_velocity` is the
+world velocity of that origin, and `angular_velocity` is the world angular
+velocity. The initializer converts these to mass-center coordinates and,
+for spatial models, quaternion rates. For planar models the base must lie
+in the xy plane with rotation and angular velocity about world +z.
+Bases select the initial state; they do not anchor the bodies during the
+subsequent simulation. Multiple disconnected components need separate bases.
+
+With `B` floating bases, normally provide `n-m-3*B` independent planar
+coordinates or `n-m-6*B` independent spatial coordinates, where `n` and `m`
+are the analysis model's coordinate and constraint counts. This count assumes
+that model, base, and selected-coordinate equations are independent. If, for
+example, a prescribed linear motion constrains a base degree of freedom, more
+joint coordinates may be needed. The combined equations must determine every
+body coordinate, and redundant equations must have compatible values and rates.
+Incompatible positions may report `INITIAL_NO_CONVERGENCE`; incompatible
+rates report `INITIAL_INCONSISTENT`. Initializing a jointless planar body is
+supported, but the current GGL solvers require at least one constraint; use a
+spatial model to integrate a free body.
+
+The guesses on the spanning forest select the assembly branch; guesses on
+closing edges are not used to form that seed. Selected coordinates may
+nevertheless belong to closing joints. Spatial rotational values are
+compared modulo `2*pi`. For a spherical joint, the guess also selects the
+intrinsic z-y-x Euler branch; a pitch of ±π/2 is singular. The initializer
+reports `INITIAL_SINGULAR` for a singular coordinate chart or solve and
+`INITIAL_DISCONNECTED` for a component without a base. Spatial joint-coordinate
+derivatives use centered differences, while the existing constraint Jacobian
+is analytic. Position convergence uses an absolute `1e-11` residual, so
+choose consistent units and check residuals for the application.
+
+`solve_linkage` accepts a planar or spatial analysis model and physical
+`q`, `v` vectors. It returns `linkage_results` on success and an empty
+history on failure. Inspect `result%code` and `result%backend_code` for
+the underlying DIFFEQ or variational error. Codes are `SOLVE_SUCCESS`,
+`SOLVE_INVALID_INPUT`, `SOLVE_INCONSISTENT`,
+`SOLVE_INITIALIZATION_FAILED`, and `SOLVE_INTEGRATION_FAILED`; a zero
+backend code means no more specific backend error was returned. The default BDF method uses
+absolute and relative tolerances of `1e-9`, configurable with the
+`absolute_tolerance` and `relative_tolerance` arguments; it checks initial
+position and velocity residuals against an absolute `1e-9`. Select
+`method=LINKAGE_VARIATIONAL` and optionally `substeps=` for fixed-step
+integration; its output times must be uniformly spaced. Both methods return
+exactly the requested samples, including for a two-point grid. They require
+consistent initial states and independent constraints. For detailed tuning
+and partial solver histories, use the advanced interfaces below.
+
 ## Planar dynamics
 
 `configure_planar_dae` connects a `planar_mechanism` to diffeq's
@@ -132,10 +263,12 @@ component supplies the opposite of the body's centripetal force.
 The spatial adapter assembles [all seven joint types](../dynamics/README.md#spatial-equations).
 It requires consistent initial positions and tangent velocities, not just
 correct array sizes. Initializing multipliers does not assemble a mechanism
-or project inconsistent inputs. Use independent constraints: a planar
+or project inconsistent inputs. Use
+[joint-space initialization](#spatial-and-floating-initialization) to
+construct a consistent state. Constraint rows must be independent: a planar
 four-bar represented with four full spatial hinges has redundant rows.
-Use the planar reduction for that case. General spatial position assembly
-and redundant constraint resolution are not implemented.
+Use the planar reduction for that case; redundant constraint resolution
+is not implemented.
 
 ## Sparse BDF
 

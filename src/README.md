@@ -7,7 +7,8 @@
   evaluates shared force elements and motion profiles, and recovers reactions.
 - [solvers](solvers/README.md) provides DIFFEQ GGL adapters, including
   [sparse BDF](solvers/README.md#sparse-bdf), a fixed-step
-  variational integrator and a common mechanical results interface.
+  variational integrator, joint-space initialization, a simple solver and
+  a common mechanical results interface.
 
 All public linkage facilities are also available through `use linkage`:
 
