@@ -12,7 +12,7 @@ if(NOT fplot_FOUND)
 endif()
 
 foreach(example IN ITEMS planar_four_bar conical_pendulum compliant_arm
-        solver_comparison watt_linkage)
+        solver_comparison watt_linkage stewart_platform)
     add_executable(${example} ${example}.f90)
     target_link_libraries(${example} PRIVATE linkage fplot::fplot)
     if(WIN32 AND BUILD_SHARED_LIBS)

@@ -78,6 +78,9 @@ program watt_linkage
         lw=3.0, name="Coupler absolute", lc=CLR_TEAL)
     key => angles%get_legend()
     call key%set_is_visible(.true.)
+    call key%set_horizontal_position(LEGEND_LEFT)
+    call key%set_vertical_position(LEGEND_CENTER)
+    call key%set_draw_border(.false.)
     call angles%draw()
 
     call path%initialize(GNUPLOT_TERMINAL_PNG, "watt_path.png")

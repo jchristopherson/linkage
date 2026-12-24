@@ -345,6 +345,7 @@ and [running the benchmarks](benchmarks/README.md) to check your model.
 | Program | What to look for |
 | --- | --- |
 | [Watt six-bar](#watt-six-bar-linkage) | Initialize a two-loop mechanism in joint space and solve with the simple interface. |
+| [Stewart platform](#stewart-platform) | Drive six linear actuators and observe the platform's six-component motion. |
 | [Planar four-bar](#planar-four-bar-linkage) | Follow one assembly branch through a crank revolution and plot the coupler path. |
 | [Conical pendulum](#spatial-conical-pendulum) | Recover the support force of a spherical joint in three dimensions. |
 | [Compliant arm](#two-link-arm-with-a-driven-shoulder-and-a-spring-damped-elbow) | Separate drive torque, spring torque, damping and bearing loads. |
@@ -368,6 +369,33 @@ configuration, not the entire motion.
 
 ![Watt linkage input and coupler angles](examples/images/watt_angles.png)
 ![Watt linkage coupler midpoint path](examples/images/watt_path.png)
+
+### Stewart platform
+
+The [Stewart platform example](examples/stewart_platform.f90) drives a
+2 m diameter rigid platform using six ideal, massless linear actuators.
+The base has the same diameter; the platform starts 0.8 m above it, with
+each actuator approximately 1.053 m long. In the top view, the base mounts
+form pairs (1, 4), (3, 6), and (2, 5), while the platform mounts form
+pairs (1, 2), (3, 4), and (5, 6). Actuator numbers match the plots.
+
+![Stewart platform attachment layout and initial geometry](examples/images/stewart_platform.svg)
+
+Each actuator follows `L(t) = L0 + 0.01*(1 - cos(2*pi*f*t))` m, with
+frequencies of 0.11, 0.14, 0.18, 0.22, 0.26 and 0.30 Hz, respectively.
+The profiles start at rest and have a 20 mm peak-to-peak stroke. Over
+20 seconds they produce motion in all six coordinates. The example checks
+actuator tracking, constraint drift and the six-DOF actuator Jacobian at
+every output sample. The legs impose prescribed distance constraints;
+their inertia, actuator dynamics and physical collisions are not modeled.
+
+The first plot shows world position of the platform center of mass and
+roll, pitch and yaw of the platform relative to world axes, using an
+intrinsic z-y-x (yaw-pitch-roll) convention. The second shows actuator
+lengths measured from the computed poses, not just the input commands.
+
+![Stewart platform center-of-mass position and orientation](examples/images/stewart_motion.png)
+![Stewart platform actuator lengths](examples/images/stewart_actuators.png)
 
 ### One pendulum, two integrators: BDF and variational
 
@@ -677,13 +705,14 @@ using a single-configuration generator such as Ninja:
 
 ```sh
 cmake -S . -B build -G Ninja -DBUILD_LINKAGE_EXAMPLES=ON
-cmake --build build --target solver_comparison compliant_arm conical_pendulum planar_four_bar watt_linkage
+cmake --build build --target solver_comparison compliant_arm conical_pendulum planar_four_bar watt_linkage stewart_platform
 cd examples/images
 ../../build/examples/solver_comparison
 ../../build/examples/compliant_arm
 ../../build/examples/conical_pendulum
 ../../build/examples/planar_four_bar
 ../../build/examples/watt_linkage
+../../build/examples/stewart_platform
 ```
 
 Each program writes PNGs in its working directory. The solver comparison
@@ -691,3 +720,4 @@ produces `solver_comparison.png` and `solver_differences.png`. The arm produces
 `arm_motion.png`, `arm_torques.png` and `arm_reactions.png`. On Windows,
 the executables have the `.exe` extension. The Watt example produces
 `watt_angles.png` and `watt_path.png`.
+The Stewart example produces `stewart_motion.png` and `stewart_actuators.png`.

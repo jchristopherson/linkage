@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="520"
+     viewBox="0 0 1040 520" role="img" aria-labelledby="title desc">
+  <title id="title">Stewart platform at its initial configuration</title>
+  <desc id="desc">Top view and projected elevation of a two-meter-diameter
+    Stewart platform. Six numbered actuators connect paired base and platform
+    attachments. The platform is initially 0.8 meters above the base and each
+    actuator is approximately 1.053 meters long.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4"
+            orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M0 0 8 4 0 8Z" fill="#40566b"/>
+    </marker>
+    <pattern id="hatch" width="9" height="9" patternUnits="userSpaceOnUse">
+      <path d="M0 9 9 0" stroke="#8396a8" stroke-width="2"/>
+    </pattern>
+    <g id="base-pin"><circle r="7" fill="#173550" stroke="#fff" stroke-width="2"/></g>
+    <g id="top-pin"><circle r="8" fill="#fff" stroke="#087771" stroke-width="3"/></g>
+  </defs>
+  <rect width="1040" height="520" rx="20" fill="#f7fafc"/>
+  <g font-family="Segoe UI, Arial, sans-serif" fill="#173550" font-size="18">
+    <text x="36" y="44" font-size="25" font-weight="700">Stewart platform</text>
+    <text x="36" y="72" fill="#50667b">Six independently driven linear actuators · initial configuration</text>
+    <text x="104" y="112" font-size="20" font-weight="700">Attachment layout · top view</text>
+    <text x="605" y="112" font-size="20" font-weight="700">Actuator 1 · projected elevation</text>
+
+    <circle cx="270" cy="280" r="150" fill="#eaf3f3" stroke="#8aa7aa"
+            stroke-width="2" stroke-dasharray="7 6"/>
+    <g fill="none" stroke-width="7" stroke-linecap="round">
+      <path d="M417.7 306 366.4 394.9" stroke="#1d496e"/>
+      <path d="M218.7 421 321.3 421" stroke="#087771"/>
+      <path d="M218.7 139 321.3 139" stroke="#be500e"/>
+      <path d="M417.7 254 366.4 165.1" stroke="#7653a3"/>
+      <path d="M173.6 394.9 122.3 306" stroke="#5a822d"/>
+      <path d="M173.6 165.1 122.3 254" stroke="#ad4755"/>
+    </g>
+    <g fill="#f7fafc" stroke="#f7fafc" stroke-width="6" paint-order="stroke"
+       font-size="18" font-weight="700" text-anchor="middle">
+      <text x="379" y="348" fill="#1d496e">1</text>
+      <text x="270" y="411" fill="#087771">2</text>
+      <text x="270" y="159" fill="#be500e">3</text>
+      <text x="379" y="222" fill="#7653a3">4</text>
+      <text x="161" y="348" fill="#5a822d">5</text>
+      <text x="161" y="222" fill="#ad4755">6</text>
+    </g>
+    <use href="#base-pin" x="417.7" y="306"/><use href="#top-pin" x="366.4" y="394.9"/>
+    <use href="#base-pin" x="218.7" y="421"/><use href="#top-pin" x="321.3" y="421"/>
+    <use href="#base-pin" x="218.7" y="139"/><use href="#top-pin" x="321.3" y="139"/>
+    <use href="#base-pin" x="417.7" y="254"/><use href="#top-pin" x="366.4" y="165.1"/>
+    <use href="#base-pin" x="173.6" y="394.9"/><use href="#top-pin" x="122.3" y="306"/>
+    <use href="#base-pin" x="173.6" y="165.1"/><use href="#top-pin" x="122.3" y="254"/>
+    <path d="M260 280h20m-10-10v20" stroke="#50667b" stroke-width="2"/>
+    <text x="286" y="286" fill="#50667b">COM</text>
+    <use href="#base-pin" x="110" y="475"/>
+    <text x="125" y="481">Base mount</text>
+    <use href="#top-pin" x="285" y="475"/>
+    <text x="302" y="481">Platform mount</text>
+
+    <path d="M605 383H895V395H605Z" fill="url(#hatch)"/>
+    <path d="M605 383H895" stroke="#40566b" stroke-width="3"/>
+    <path d="M605 267H895" stroke="#087771" stroke-width="13" stroke-linecap="round"/>
+    <path d="M700.4 383 799.6 267" stroke="#1d496e" stroke-width="16"
+          stroke-linecap="round"/>
+    <use href="#base-pin" x="700.4" y="383"/>
+    <use href="#top-pin" x="799.6" y="267"/>
+    <path d="M750 267v-22m-10 11h20" stroke="#173550" stroke-width="2"/>
+    <text x="766" y="253" fill="#50667b">COM</text>
+    <g stroke="#50667b" fill="none" stroke-width="1.8">
+      <path d="M605 245V204M895 245V204"/>
+      <path d="M605 214H895" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+      <path d="M910 267H965M910 383H965"/>
+      <path d="M950 267V383" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+      <path d="M722 315 684 302"/>
+    </g>
+    <text x="750" y="199" text-anchor="middle" font-weight="600">2 m diameter</text>
+    <text x="968" y="331">0.8 m</text>
+    <text x="597" y="295" fill="#1d496e" font-weight="600">1.053 m</text>
+    <text x="630" y="427" fill="#50667b">Initial actuator length</text>
+    <text x="630" y="453" fill="#50667b">All dimensions in meters</text>
+  </g>
+</svg>
