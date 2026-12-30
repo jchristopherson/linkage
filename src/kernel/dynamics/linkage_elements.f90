@@ -6,6 +6,7 @@ module linkage_elements
     use iso_fortran_env, only : real64
     use ieee_arithmetic, only : ieee_is_finite
     use linkage_joints, only : joint, revolute_joint
+    use linkage_constraint_rows, only : constraint_row, CONSTRAINT_MOTION
     use linkage_rigid_body, only : rigid_body, rigid_pose
     use linkage_spatial_joints, only : spatial_connection, frame_distance, &
         hinge_twist
@@ -72,6 +73,7 @@ module linkage_elements
         procedure :: compile_elements
         procedure :: reduce_elements
         procedure :: motion_count
+        procedure :: map_motion_rows
         procedure :: velocity_dependent
         procedure :: element_connectivity
         procedure :: element_count
@@ -246,6 +248,31 @@ contains
             !! Compiled equations.
         n = this%rows
     end function
+
+! ------------------------------------------------------------------------------
+    subroutine map_motion_rows(this, map)
+        !! Describe the trailing prescribed-motion rows.
+        class(element_set), intent(in) :: this
+            !! Compiled equations.
+        type(constraint_row), intent(inout), dimension(:) :: map
+            !! One entry per constraint; only motion rows are replaced.
+        integer :: i, row
+
+        do i = 1, this%element_count()
+            if (this%items(i)%row == 0) cycle
+            row = size(map) - this%rows + this%items(i)%row
+            associate (edge => this%items(i)%link%edge)
+                map(row) = constraint_row( &
+                    row=row, &
+                    kind=CONSTRAINT_MOTION, &
+                    index=i, &
+                    body_a=edge%body_a, &
+                    body_b=edge%body_b, &
+                    is_length=this%items(i)%law%hinge == 0 &
+                )
+            end associate
+        end do
+    end subroutine
 
 ! ------------------------------------------------------------------------------
     subroutine planar_measure(c, q, x, grad, d, v, mixed)

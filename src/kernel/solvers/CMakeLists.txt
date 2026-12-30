@@ -10,5 +10,6 @@ set(LINKAGE_SOLVER_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/linkage_variational.f90
     ${CMAKE_CURRENT_SOURCE_DIR}/linkage_initial_state.f90
     ${CMAKE_CURRENT_SOURCE_DIR}/linkage_simple_solver.f90
+    ${CMAKE_CURRENT_SOURCE_DIR}/linkage_constraint_analysis.f90
     PARENT_SCOPE
 )

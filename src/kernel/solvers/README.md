@@ -343,6 +343,64 @@ the operations above; one that delegates to another library may call
 `set_behavior` instead. `variational_integrator%get_behavior` describes the
 stage solve which failed, and is zero if none did.
 
+## Constraint diagnostics
+
+`constraint_analysis` helps check a design or find a model construction error.
+It takes the constraint Jacobian of a planar or spatial model at one
+configuration and reports its rank. No solver runs it automatically.
+
+```fortran
+type(constraint_analysis) :: analysis
+type(constraint_row), allocatable :: involved(:)
+integer :: i
+
+call analysis%evaluate(model, q, status)
+print *, analysis%rank(), analysis%mobility(), analysis%redundancy()
+involved = analysis%dependent_rows()
+do i = 1, size(involved)
+    print *, involved(i)%describe()
+end do
+```
+
+| Query | Meaning |
+| --- | --- |
+| `mobility` | Coordinates the constraints leave undetermined: instantaneous degrees of freedom |
+| `redundancy` | Equations in excess of the rank |
+| `motion_modes` | Basis of the permitted coordinate rates |
+| `dependency_modes` | Row combinations which cancel; the matching joint reactions aren't unique |
+| `dependent_rows` | Joints, motions and norms taking part in a dependency |
+| `condition_ratio`, `singular_values` | Closeness to a singularity |
+| `rows`, `jacobian`, `residuals` | The source of each row, its derivatives and its error |
+
+- Prescribed motions count as constraints, so a fully driven mechanism has
+  zero mobility.
+- Pass `free` to analyze only those coordinate columns. Zero mobility then
+  means the held coordinates determine the free ones.
+- Lengths are divided by `length_scale` (chosen from the model when zero) and
+  rotations measured in radians, so results don't depend on units. Singular
+  values at or below `tolerance` times the largest count as zero.
+- The rank is first order. At a singular pose, `mobility` can exceed the number
+  of finite motions.
+- Check `residuals` first: the rank of an unassembled configuration may differ
+  from that of the assembled mechanism.
+
+A planar loop modeled spatially with revolute joints is a common source of
+redundancy: a four-bar linkage has mobility one and redundancy three.
+
+To examine a failed solve or assembly, ask the solver for the coordinates it
+reached. The model returned by `assemble` can be analyzed with them.
+
+```fortran
+real(real64), allocatable :: estimate(:)
+
+call solver%solve(model, q, free, status)  ! q is unchanged on failure
+call solver%get_last_estimate(estimate)
+if (allocated(estimate)) call analysis%evaluate(model, estimate, status)
+```
+
+`estimate` is unallocated when nothing was attempted, such as after invalid
+input. It isn't kept for variational step equations.
+
 ## Sparse BDF
 
 Use `configure_sparse_bdf` instead of `configure_planar_dae` or

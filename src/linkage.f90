@@ -5,6 +5,7 @@ module linkage
     use linkage_rotation
     use linkage_rigid_body
     use linkage_joints
+    use linkage_constraint_rows
     use linkage_elements, only : force_element, motor_command, motion_profile
     use linkage_mechanism
     use linkage_planar
@@ -21,5 +22,6 @@ module linkage
     use linkage_nonlinear_solver
     use linkage_nonlin_solvers
     use linkage_simple_solver
+    use linkage_constraint_analysis
     use nonlin_types, only : iteration_behavior, convergence_history
 end module

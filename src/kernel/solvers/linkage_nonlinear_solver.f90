@@ -57,6 +57,8 @@ module linkage_nonlinear_solver
             !! Behavior of the most recent solve.
         logical, private :: has_behavior = .false.
             !! True once behavior has been initialized.
+        real(real64), allocatable, private, dimension(:) :: estimate
+            !! Coordinates reached by the most recent solve or assembly.
     contains
         procedure(solver_iterate), deferred :: iterate
         procedure, private :: solve_planar
@@ -74,6 +76,7 @@ module linkage_nonlinear_solver
         procedure, non_overridable :: get_equations
         procedure, non_overridable :: get_behavior
         procedure, non_overridable :: set_behavior
+        procedure, non_overridable :: get_last_estimate
         procedure, non_overridable, private :: reset_behavior
     end type
 
@@ -96,7 +99,7 @@ module linkage_nonlinear_solver
 
 contains
 ! ------------------------------------------------------------------------------
-    subroutine solve_equations(this, equations, x, status)
+    subroutine solve_equations(this, equations, x, status, last)
         !! Validate, iterate on a copy and verify. x changes only on success.
         !! This is the entry point of the library's own analyses; users call
         !! solve or assemble.
@@ -108,9 +111,12 @@ contains
             !! Initial estimate, replaced by the solution on success.
         integer, intent(out) :: status
             !! SOLVE_SUCCESS or a SOLVE_* failure.
+        real(real64), intent(out), optional, dimension(:) :: last
+            !! Final iterate, whether or not it solves the equations.
         real(real64) :: work(size(x)), f(equations%equation_count)
         logical :: valid
 
+        if (present(last)) last = x
         status = SOLVE_INVALID_INPUT
         call this%reset_behavior()
         if (.not.ieee_is_finite(this%tolerance) .or. this%tolerance <= 0.0d0 &
@@ -133,6 +139,7 @@ contains
         this%equations => equations
         call this%iterate(work, status)
         this%equations => null()
+        if (present(last)) last = work
 
         ! The residual, not the iteration's claim, decides success.
         call equations%residual(work, f, valid)
@@ -179,6 +186,21 @@ contains
 
         this%behavior = iteration_behavior(1)
         this%has_behavior = .true.
+        if (allocated(this%estimate)) deallocate(this%estimate)
+    end subroutine
+
+! ------------------------------------------------------------------------------
+    subroutine get_last_estimate(this, q)
+        !! The coordinates reached by the most recent solve or assembly, even
+        !! if it failed, for use with constraint_analysis. After a failure they
+        !! need not satisfy the constraints.
+        class(nonlinear_solver), intent(in) :: this
+            !! Solver which performed the solve.
+        real(real64), allocatable, intent(out), dimension(:) :: q
+            !! Every model coordinate. Unallocated if nothing was attempted,
+            !! such as after invalid input.
+
+        if (allocated(this%estimate)) q = this%estimate
     end subroutine
 
 ! ------------------------------------------------------------------------------
@@ -333,7 +355,6 @@ contains
         real(real64), intent(in), optional :: t
             !! Prescribed motion time, default zero.
         type(planar_configuration) :: equations
-        real(real64), allocatable, dimension(:) :: x
 
         status = SOLVE_INVALID_INPUT
         call this%reset_behavior()
@@ -350,9 +371,7 @@ contains
         if (present(t)) equations%time = t
         equations%equation_count = model%constraint_count()
         equations%unknown_count = size(free)
-        x = q(free)
-        call this%solve_equations(equations, x, status)
-        if (status == SOLVE_SUCCESS) q(free) = x
+        call solve_free(this, equations, free, q, status)
     end subroutine
 
 ! ------------------------------------------------------------------------------
@@ -373,7 +392,6 @@ contains
         real(real64), intent(in), optional :: t
             !! Prescribed motion time, default zero.
         type(spatial_configuration) :: equations
-        real(real64), allocatable, dimension(:) :: x
 
         status = SOLVE_INVALID_INPUT
         call this%reset_behavior()
@@ -390,8 +408,30 @@ contains
         if (present(t)) equations%time = t
         equations%equation_count = model%constraint_count()
         equations%unknown_count = size(free)
+        call solve_free(this, equations, free, q, status)
+    end subroutine
+
+! ------------------------------------------------------------------------------
+    subroutine solve_free(this, equations, free, q, status)
+        !! Solve for the freed coordinates and keep the estimate reached.
+        class(nonlinear_solver), intent(inout) :: this
+            !! Solver to apply.
+        class(nonlinear_equations), intent(inout), target :: equations
+            !! Closure equations in q(free).
+        integer, intent(in), dimension(:) :: free
+            !! Unknown indices.
+        real(real64), intent(inout), dimension(:) :: q
+            !! Coordinates; changed only on success.
+        integer, intent(out) :: status
+            !! SOLVE_SUCCESS or a SOLVE_* failure.
+        real(real64) :: x(size(free)), last(size(free))
+
         x = q(free)
-        call this%solve_equations(equations, x, status)
+        call this%solve_equations(equations, x, status, last)
+        if (status /= SOLVE_INVALID_INPUT) then
+            this%estimate = q
+            this%estimate(free) = last
+        end if
         if (status == SOLVE_SUCCESS) q(free) = x
     end subroutine
 
@@ -486,7 +526,7 @@ contains
             bases &
         )
         if (status /= SOLVE_SUCCESS) return
-        call this%solve_equations(equations, x, status)
+        call solve_positions(this, equations, x, status)
         if (status /= SOLVE_SUCCESS) return
         call equations%rates(x, matrix, rhs)
         call solve_rates(matrix, rhs, 1.0d-10, rates, status)
@@ -545,6 +585,7 @@ contains
         real(real64), allocatable, dimension(:) :: x, rates, rhs
         real(real64), allocatable, dimension(:,:) :: matrix
 
+        call this%reset_behavior()
         call equations%prepare( &
             assembly, &
             model, &
@@ -558,13 +599,30 @@ contains
             bases &
         )
         if (status /= SOLVE_SUCCESS) return
-        call this%solve_equations(equations, x, status)
+        call solve_positions(this, equations, x, status)
         if (status /= SOLVE_SUCCESS) return
         call equations%rates(x, matrix, rhs)
         call solve_rates(matrix, rhs, 1.0d-9, rates, status)
         if (status /= SOLVE_SUCCESS) return
         q = x
         v = rates
+    end subroutine
+
+! ------------------------------------------------------------------------------
+    subroutine solve_positions(this, equations, x, status)
+        !! Solve assembly positions and keep the estimate reached.
+        class(nonlinear_solver), intent(inout) :: this
+            !! Solver to apply.
+        class(nonlinear_equations), intent(inout), target :: equations
+            !! Assembly equations.
+        real(real64), intent(inout), dimension(:) :: x
+            !! Initial estimate, replaced by the solution on success.
+        integer, intent(out) :: status
+            !! SOLVE_SUCCESS or a SOLVE_* failure.
+        real(real64) :: last(size(x))
+
+        call this%solve_equations(equations, x, status, last)
+        if (status /= SOLVE_INVALID_INPUT) this%estimate = last
     end subroutine
 
 ! ------------------------------------------------------------------------------

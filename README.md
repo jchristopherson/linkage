@@ -312,6 +312,10 @@ Installing a custom linear solver does not remove these restrictions.
   and increase `substeps` to refine the solution. The Newton tolerance
   controls how closely each step satisfies its equations, not the accuracy
   of the trajectory.
+- **Check the design:** `constraint_analysis` reports the rank, mobility and
+  redundant joints of a model, and `get_last_estimate` recovers the
+  coordinates of a failed solve. See
+  [constraint diagnostics](src/kernel/solvers/README.md#constraint-diagnostics).
 - **Either approach:** Repeat the solve with tighter adaptive tolerances
   or twice as many fixed substeps. Compare the quantities that matter at
   matching times, such as peak joint loads or the timing of a swing.

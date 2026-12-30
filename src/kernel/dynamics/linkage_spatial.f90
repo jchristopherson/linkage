@@ -10,7 +10,10 @@ module linkage_spatial
     use linkage_rigid_body, only : rigid_body, rigid_pose
     use linkage_rotation, only : to_skew_symmetric
     use linkage_quaternions, only : quaternion, operator(*), conjg
-    use linkage_joints, only : revolute_joint
+    use linkage_joints, only : revolute_joint, prismatic_joint, &
+        cylindrical_joint, planar_joint
+    use linkage_constraint_rows, only : constraint_row, CONSTRAINT_JOINT, &
+        CONSTRAINT_QUATERNION
     use lapack, only : dpotrf, dpotrs
     use linkage_spatial_joints, only : spatial_connection
     implicit none
@@ -32,6 +35,8 @@ module linkage_spatial
         procedure :: coordinate_count
         procedure :: constraint_count
         procedure :: constraint_bodies
+        procedure :: constraint_map
+        procedure :: characteristic_length
         procedure :: constraints
         procedure :: jacobian
         procedure :: curvature
@@ -125,6 +130,82 @@ contains
             endpoints(1,this%joint_rows+i) = i
         end do
     end subroutine
+
+! ------------------------------------------------------------------------------
+    function constraint_map(this) result(map)
+        !! The source of every row of constraints and jacobian, in order. Empty
+        !! before initialization.
+        class(spatial_mechanism), intent(in) :: this
+            !! Spatial mechanism.
+        type(constraint_row), allocatable, dimension(:) :: map
+            !! One entry per constraint.
+        integer :: i, row, lengths
+
+        allocate(map(this%constraint_count()))
+        if (size(map) == 0) return
+        do i = 1, size(this%joints)
+            associate (c => this%joints(i))
+                ! Translational equations precede the rotational ones.
+                select case (c%edge%kind)
+                case (prismatic_joint, cylindrical_joint)
+                    lengths = 2
+                case (planar_joint)
+                    lengths = 1
+                case default
+                    lengths = 3
+                end select
+                do row = c%first, c%last
+                    map(row) = constraint_row( &
+                        row=row, &
+                        kind=CONSTRAINT_JOINT, &
+                        index=i, &
+                        component=row - c%first + 1, &
+                        body_a=c%edge%body_a, &
+                        body_b=c%edge%body_b, &
+                        joint_kind=c%edge%kind, &
+                        is_length=row - c%first < lengths &
+                    )
+                end do
+            end associate
+        end do
+        do i = 1, size(this%bodies)
+            row = this%joint_rows + i
+            map(row) = constraint_row( &
+                row=row, &
+                kind=CONSTRAINT_QUATERNION, &
+                index=i, &
+                body_a=i &
+            )
+        end do
+        call this%map_motion_rows(map)
+    end function
+
+! ------------------------------------------------------------------------------
+    real(real64) function characteristic_length(this) result(length)
+        !! Mean nonzero distance from a mass center to a joint attachment, used
+        !! to compare lengths with angles. One if there is no such distance.
+        class(spatial_mechanism), intent(in) :: this
+            !! Spatial mechanism.
+        real(real64) :: distance, total
+        integer :: i, j, body, count
+
+        length = 1.0d0
+        if (.not.allocated(this%joints)) return
+        total = 0.0d0
+        count = 0
+        do i = 1, size(this%joints)
+            do j = 1, 2
+                associate (c => this%joints(i))
+                    body = merge(c%edge%body_a, c%edge%body_b, j == 1)
+                    distance = norm2(c%frame(j)%position)
+                end associate
+                if (body == 0 .or. distance <= 0.0d0) cycle
+                total = total + distance
+                count = count + 1
+            end do
+        end do
+        if (count > 0) length = total/count
+    end function
 
 ! ------------------------------------------------------------------------------
     subroutine check_state(this, q)

@@ -18,6 +18,7 @@ module linkage_planar
     use linkage_rigid_body, only : rigid_body, rigid_pose
     use linkage_quaternions, only : quaternion
     use linkage_joints, only : joint, revolute_joint
+    use linkage_constraint_rows, only : constraint_row, CONSTRAINT_JOINT
     use linkage_mechanism, only : mechanism
     use linkage_elements, only : element_set
     use linkage_rotation, only : rotate_z
@@ -60,6 +61,8 @@ module linkage_planar
         generic :: initialize => planar_initialize, reduce_mechanism
         procedure :: coordinate_count => planar_coordinate_count
         procedure :: constraint_count => planar_constraint_count
+        procedure :: constraint_map => planar_constraint_map
+        procedure :: characteristic_length => planar_characteristic_length
         procedure :: get_joint => planar_get_joint
         procedure :: moment_arm => planar_moment_arm
         procedure :: mass_diagonal => planar_mass_diagonal
@@ -252,6 +255,67 @@ contains
         if (.not.all(ieee_is_finite(q))) &
             error stop "planar mechanism: nonfinite coordinates"
     end subroutine
+
+! ------------------------------------------------------------------------------
+    function planar_constraint_map(this) result(map)
+        !! The source of every row of constraints and jacobian, in order. Empty
+        !! before initialization.
+        class(planar_mechanism), intent(in) :: this
+            !! Planar mechanism.
+        type(constraint_row), allocatable, dimension(:) :: map
+            !! One entry per constraint.
+        integer :: i, j, row
+
+        allocate(map(this%constraint_count()))
+        if (size(map) == 0) return
+        do i = 1, size(this%joints)
+            do j = 1, 2
+                row = 2*(i - 1) + j
+                map(row) = constraint_row( &
+                    row=row, &
+                    kind=CONSTRAINT_JOINT, &
+                    index=i, &
+                    component=j, &
+                    body_a=this%joints(i)%body_a, &
+                    body_b=this%joints(i)%body_b, &
+                    joint_kind=revolute_joint, &
+                    is_length=.true. &
+                )
+            end do
+        end do
+        call this%map_motion_rows(map)
+    end function
+
+! ------------------------------------------------------------------------------
+    real(real64) function planar_characteristic_length(this) result(length)
+        !! Mean nonzero distance from a mass center to a joint attachment, used
+        !! to compare lengths with angles. One if there is no such distance.
+        class(planar_mechanism), intent(in) :: this
+            !! Planar mechanism.
+        real(real64) :: point(3), distance, total
+        integer :: i, j, body, count
+
+        length = 1.0d0
+        if (.not.allocated(this%joints)) return
+        total = 0.0d0
+        count = 0
+        do i = 1, size(this%joints)
+            do j = 1, 2
+                associate (c => this%joints(i))
+                    body = merge(c%body_a, c%body_b, j == 1)
+                    point = merge(c%point_a, c%point_b, j == 1)
+                end associate
+                if (body == 0) cycle
+                distance = norm2( &
+                    point(1:2) - this%bodies(body)%center_of_mass(1:2) &
+                )
+                if (distance <= 0.0d0) cycle
+                total = total + distance
+                count = count + 1
+            end do
+        end do
+        if (count > 0) length = total/count
+    end function
 
 ! ------------------------------------------------------------------------------
     function attachment_origin(body, point, q) result(p)
