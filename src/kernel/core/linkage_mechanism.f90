@@ -7,7 +7,7 @@ module linkage_mechanism
     use, intrinsic :: ieee_arithmetic, only : ieee_is_finite
     use linkage_rigid_body, only : rigid_body, rigid_pose
     use linkage_joints, only : joint
-    use linkage_elements, only : force_element, element_set
+    use linkage_elements, only : force_element, motion_constraint, element_set
     implicit none
     private
     public :: mechanism
@@ -39,7 +39,8 @@ module linkage_mechanism
 
 contains
 ! ------------------------------------------------------------------------------
-    subroutine initialize(this, bodies, joints, ground, gravity, elements)
+    subroutine initialize(this, bodies, joints, ground, gravity, elements, &
+        motions)
         !! Copy the model in input order. Invalid body properties, poses,
         !! joint kinds, indices, self-connections or gravity cause error stop.
         !! Floating components are permitted. No assembly state is assumed.
@@ -54,7 +55,9 @@ contains
         real(real64), intent(in) :: gravity(3)
             !! Uniform world acceleration in model length/time squared.
         type(force_element), intent(in), optional, dimension(:) :: elements
-            !! Applied loads and prescribed actuators in output order.
+            !! Applied loads in output order.
+        type(motion_constraint), intent(in), optional, dimension(:) :: motions
+            !! Prescribed motions, reported after the applied loads.
         integer :: i, a, b, count, parent(0:size(bodies))
         integer :: cut(size(joints)), frames(0:size(bodies))
 
@@ -102,8 +105,8 @@ contains
         this%joints = joints
         this%gravity = gravity
         this%elements = element_set()
-        if (present(elements)) call this%elements%compile_elements( &
-            elements, bodies, ground, joints, this%rows)
+        call this%elements%compile_elements( &
+            elements, motions, bodies, ground, joints, this%rows)
     end subroutine
 
 ! ------------------------------------------------------------------------------

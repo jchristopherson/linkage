@@ -272,7 +272,7 @@ contains
             initial(3*j-2) = j-0.5d0
         end do
         spring(1) = force_element(body_a=1,body_b=7,frame_a=1,frame_b=2, &
-            stiffness=2.0d0,rest=6.0d0)
+            law=linear_spring(stiffness=2.0d0,rest=6.0d0))
         call mechanism_data%initialize(links,pins,[rigid_pose()], &
             [0.0d0,-9.81d0,0.0d0],spring)
         call chain%initialize(mechanism_data)

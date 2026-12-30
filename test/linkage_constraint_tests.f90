@@ -46,13 +46,13 @@ contains
             !! The mechanism.
         real(real64), intent(in) :: length
             !! Pin to mass center distance.
-        type(force_element), intent(in), optional :: elements(:)
-            !! Optional loads or motions.
+        type(motion_constraint), intent(in), optional :: elements(:)
+            !! Optional prescribed motions.
         type(rigid_body) :: bodies(1)
 
         bodies(1)%frames = [rigid_pose(-length*x)]
         call assembly%initialize(bodies, [joint(revolute_joint,0,1)], &
-            [rigid_pose()], zero, elements)
+            [rigid_pose()], zero, motions=elements)
     end subroutine
 
 ! ------------------------------------------------------------------------------
@@ -187,12 +187,12 @@ contains
         type(mechanism) :: assembly
         type(planar_mechanism) :: model
         type(constraint_analysis) :: analysis
-        type(force_element) :: drive(1)
+        type(motion_constraint) :: drive(1)
         type(constraint_row), allocatable :: map(:)
         integer :: status
 
         drive(1)%hinge = 1
-        drive(1)%motion => held
+        drive(1)%profile => held
         call pendulum(assembly, 1.0d0, drive)
         call model%initialize(assembly)
         call analysis%evaluate(model, [x(1),0.0d0,0.0d0], status)

@@ -2,23 +2,28 @@
 
 ## Force elements
 
-`force_element` combines a spring, a viscous damper and an effort motor
-in parallel. Unspecified terms are zero. With `x` the frame separation or
-revolute angle and `v` its rate, the net effort is
-`motor + command(t,x,v) - stiffness*(x-rest) - damping*v`.
-Use separate elements on the same mount to recover each term independently.
+Each `force_element` owns one polymorphic `force_law`. The supplied
+`linear_spring`, `viscous_damper` and `effort_motor` laws produce
+`-stiffness*(x-rest)`, `-damping*v` and `motor + command(t,x,v)`,
+respectively. Here `x` is the frame separation or revolute angle and `v`
+its rate. Place separate elements on the same mount to combine laws and
+recover each contribution independently.
 Positive linear effort pushes the frames apart; positive torque rotates B
 relative to A around A's local z axis. With SI inputs, the outputs are N
 and N·m respectively. Use radians for angles.
 
 ```fortran
-type(force_element) :: strut, rotor
+type(force_element) :: elements(3)
+type(effort_motor) :: motor
 
-strut = force_element(body_a=0, body_b=1, frame_a=2, frame_b=1, &
-    stiffness=100.0d0, rest=0.5d0, damping=2.0d0, motor=5.0d0)
-rotor = force_element(hinge=1, motor=1.0d0)
-rotor%command => feedback
-call assembly%initialize(bodies, joints, ground, gravity, [strut,rotor])
+elements(1) = force_element(body_a=0, body_b=1, frame_a=2, frame_b=1, &
+    law=linear_spring(stiffness=100.0d0, rest=0.5d0))
+elements(2) = force_element(body_a=0, body_b=1, frame_a=2, frame_b=1, &
+    law=viscous_damper(damping=2.0d0))
+motor%motor = 1.0d0
+motor%command => feedback
+elements(3) = force_element(hinge=1, law=motor)
+call assembly%initialize(bodies, joints, ground, gravity, elements)
 ```
 
 For example, define `feedback` after the program's `contains` statement:
@@ -46,8 +51,103 @@ and natural lengths must be nonnegative. Elastic energy is `k*(x-rest)^2/2`
 using the same deflection as the force law.
 
 Use a separate [motion profile](../solvers/README.md#prescribed-motion)
-when displacement, rather than effort, is known. A single element cannot
-be both a prescribed actuator and a force law.
+when displacement, rather than effort, is known. Prescribed motions are
+specified separately from force elements. Effort histories list force
+elements first, followed by prescribed motions.
+
+### Custom force laws
+
+Extend `force_law` and override `effort(this,t,position,speed,periodic)`.
+The signed result is positive toward increasing position. `periodic` is
+true for spatial hinge mounts: their position is a principal angle, so a
+law that measures angular deflection from a reference must handle the
+angle cut. Planar hinge angles retain full turns.
+
+For example, the following cubic spring supplies its stored potential:
+
+```fortran
+module custom_springs
+    !! A nonlinear spring example.
+    use iso_fortran_env, only : real64
+    use linkage, only : force_law
+    implicit none
+    private
+    public :: cubic_spring
+
+    type, extends(force_law) :: cubic_spring
+        !! Restoring effort proportional to the cubed deflection.
+        real(real64) :: stiffness = 0.0d0
+            !! Cubic stiffness.
+        real(real64) :: rest = 0.0d0
+            !! Natural length or reference angle.
+    contains
+        procedure :: effort => cubic_effort
+        procedure :: potential => cubic_potential
+    end type
+contains
+! ------------------------------------------------------------------------------
+    function cubic_effort(this, t, position, speed, periodic) result(effort)
+        !! Return signed restoring effort.
+        class(cubic_spring), intent(in) :: this
+            !! Spring parameters.
+        real(real64), intent(in) :: t
+            !! Evaluation time.
+        real(real64), intent(in) :: position
+            !! Element position.
+        real(real64), intent(in) :: speed
+            !! Element speed.
+        logical, intent(in) :: periodic
+            !! Whether the position is a spatial hinge angle.
+        real(real64) :: effort, dx
+            !! Signed effort and deflection.
+        dx = position - this%rest
+        if (periodic) dx = atan2(sin(dx),cos(dx))
+        effort = -this%stiffness*dx**3
+    end function
+
+! ------------------------------------------------------------------------------
+    function cubic_potential(this, t, position, periodic) result(energy)
+        !! Return the potential associated with the restoring effort.
+        class(cubic_spring), intent(in) :: this
+            !! Spring parameters.
+        real(real64), intent(in) :: t
+            !! Evaluation time.
+        real(real64), intent(in) :: position
+            !! Element position.
+        logical, intent(in) :: periodic
+            !! Whether the position is a spatial hinge angle.
+        real(real64) :: energy, dx
+            !! Stored potential and deflection.
+        dx = position - this%rest
+        if (periodic) dx = atan2(sin(dx),cos(dx))
+        energy = this%stiffness*dx**4/4
+    end function
+end module
+```
+
+Construct a mounted instance with
+`force_element(hinge=1, law=cubic_spring(stiffness=5.0d0))`, or
+replace a wrapper's law using `element%set_law(law)`. Laws are copied into
+the wrapper and into model and result snapshots. Allocatable components
+are copied; pointer components retain normal Fortran association semantics,
+so any pointed-to data and procedure callbacks must remain alive and
+unchanged. Implementations must be deterministic and safe for repeated,
+out-of-order evaluations, including result queries. Stateful hysteresis
+is not supported by this interface.
+
+`speed_slope(this,t,position,speed,periodic)` defaults to a central
+finite difference of `effort`; override it with an analytic or
+AD-based derivative when appropriate. `velocity_dependent()` defaults
+to true; override it to return false only when effort never depends on
+speed, so the implicit solver's tangent and sparse graph remain correct.
+Override `validate(this,is_length)` to reject invalid law parameters.
+
+`potential(this,t,position,periodic)` must return the law's stored
+potential, including an explicit zero for a law that stores none.
+The default reports unavailable energy with `error stop` rather than
+returning a misleading total. Time-dependent potentials receive the
+actual result sample time. Built-in motors are treated as external work.
+Custom energy and effort outputs and speed slopes must be finite.
 
 ## Spatial equations
 

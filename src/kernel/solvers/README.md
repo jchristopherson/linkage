@@ -460,9 +460,10 @@ Use the standard dense adapter for spatial Rosenbrock.
 
 ## Prescribed motion
 
-Assign `motion` to a function returning `[position, speed, acceleration]`
+Assign a `motion_constraint`'s `profile` to a function returning
+`[position, speed, acceleration]`
 at time `t`. Each profile adds one row `g = x(q) - target(t)` after the
-joint and any quaternion norm rows, in element order. DIFFEQ uses the
+joint and any quaternion norm rows, in motion input order. DIFFEQ uses the
 negative target speed and acceleration as the partial time derivatives.
 Choose initial conditions satisfying `g = 0` and `Gv + g_t = 0`.
 The planar configuration solver accepts `t=` (default zero); it solves
@@ -483,7 +484,8 @@ program driven_rotor
     implicit none
     type(mechanism) :: assembly
     type(rigid_body) :: body(1)
-    type(force_element) :: e(2)
+    type(force_element) :: e(1)
+    type(motion_constraint) :: drive(1)
     type(planar_mechanism) :: model
     type(ggl_container) :: dae
     type(kennedy_carpenter_4) :: solver
@@ -492,11 +494,11 @@ program driven_rotor
     real(real64), allocatable :: state(:)
 
     body(1)%frames = [rigid_pose()]
-    e(1) = force_element(hinge=1, stiffness=3.0d0)
-    e(2)%hinge = 1
-    e(2)%motion => profile
+    e(1) = force_element(hinge=1, law=linear_spring(stiffness=3.0d0))
+    drive(1)%hinge = 1
+    drive(1)%profile => profile
     call assembly%initialize(body, [joint(revolute_joint,0,1)], &
-        [rigid_pose()], [0.0d0,0.0d0,0.0d0], e)
+        [rigid_pose()], [0.0d0,0.0d0,0.0d0], e, drive)
     call model%initialize(assembly)
     call configure_planar_dae(model, dae)
     allocate(state(dae%get_state_count()))
@@ -570,7 +572,7 @@ program spring_rotor
         [joint(revolute_joint,0,1)], &
         [rigid_pose()], &
         zero, &
-        [force_element(hinge=1, stiffness=4.0d0)] &
+        [force_element(hinge=1, law=linear_spring(stiffness=4.0d0))] &
     )
     call model%initialize(assembly)
     q = [0.0d0,0.0d0,1.0d0]
@@ -755,12 +757,15 @@ copied, so the integrator and original arrays may be reused.
 | `body_position(id)` | Rows of `[x_cm, y_cm, theta]` (length, length, radians) |
 | `body_velocity(id)` | Physical `[vx_cm, vy_cm, omega_z]`, not the GGL-corrected coordinate rates |
 | `body_acceleration(id)` | `[ax_cm, ay_cm, alpha_z]` from applied loads and constraint reactions |
-| `element_effort(id)` | Signed force or torque for an applied or prescribed element, in element input order |
+| `element_effort(id)` | Signed effort: applied elements in input order, followed by prescribed motions in input order |
 | `joint_angle(id)` | B relative to A about A's local z axis, in radians, retaining body turns and including the principal frame offset |
 | `joint_reaction(id, sample)` | Force and moment at one output point |
 | `joint_force_history(id)`, `joint_moment_history(id)` | Three Cartesian components per sample; see [sides, axes and references](../dynamics/README.md) |
 | `kinetic_energy()`, `potential_energy()` | Kinetic energy and combined gravitational and elastic potential per sample |
 | `constraint_error()` | Maximum absolute `g` and `Gv + g_t` at each sample |
+
+Constraint-row metadata identifies a prescribed motion by its index in the
+`motions` input, not by its combined `element_effort` index.
 
 The table gives the planar motion layout. For spatial results,
 `body_position` has seven columns (world mass center and quaternion);
@@ -776,3 +781,5 @@ from the state vector. Reactions use the stored force multipliers, including
 any interpolation error. Check drift and load convergence under tighter
 solver tolerances before using peak loads. Motor work and damping can
 change mechanical energy; neither is included in the stored potential.
+An energy query fails explicitly if a custom force law does not supply its
+potential; kinetic energy remains available.

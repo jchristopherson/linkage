@@ -56,13 +56,12 @@ rotation; prescribe rotation to calculate the required torque.
 | Gravity | Supply a world acceleration vector, e.g. `[0.0d0,-9.81d0,0.0d0]`. |
 | Linear spring, damper or motor | Connect two attachment frames on different bodies, including ground. Force acts along the line between their origins. |
 | Torsional spring, damper or rotary motor | Set `hinge` to the index of a revolute joint. Torque acts about its local z axis. |
-| Constant or controlled effort | Set `motor` for a constant force or torque. Add a `command(t,position,speed)` callback for a time history or feedback law. |
-| Prescribed motion | Set `motion` to a function of time returning `[position,speed,acceleration]` for a frame separation or revolute angle. |
+| Constant or controlled effort | Use an `effort_motor` law; set its `command(t,position,speed)` callback for a time history or feedback law. |
+| Prescribed motion | Supply a `motion_constraint` with a `profile` returning `[position,speed,acceleration]` for a frame separation or revolute angle. |
 
-Combine spring, damper and motor terms in one `force_element`, or use
-separate elements to inspect each contribution. A prescribed drive must
-be a separate element. The [force law and feedback example](src/dynamics/README.md#force-elements)
-and [prescribed drive example](src/solvers/README.md#prescribed-motion)
+Use separate elements on the same mount for spring, damper and motor terms.
+The [force law and feedback example](src/kernel/dynamics/README.md#force-elements)
+and [prescribed drive example](src/kernel/solvers/README.md#prescribed-motion)
 show both approaches. The [compliant arm](#two-link-arm-with-a-driven-shoulder-and-a-spring-damped-elbow)
 uses a smooth quintic move followed by a hold.
 
@@ -95,7 +94,8 @@ program rotor
     ! Pin the mass center to ground. Joint 1 has a 4 N m/rad spring.
     body(1)%frames = [rigid_pose()]
     call assembly%initialize(body, [joint(revolute_joint,0,1)], &
-        [rigid_pose()], zero, [force_element(hinge=1, stiffness=4.0d0)])
+        [rigid_pose()], zero, &
+        [force_element(hinge=1, law=linear_spring(stiffness=4.0d0))])
     ! One joint: release at 1 radian with zero speed.
     call solver%assemble(assembly, model, [1.0d0], [1], &
         [1.0d0], [0.0d0], q, v, status)
@@ -562,17 +562,18 @@ ends of the move. Defining the spring and damper separately lets us inspect
 each torque after integration:
 
 ```fortran
-elements(1)%hinge = 1
-elements(1)%motion => sweep
-elements(2) = force_element(hinge=2, stiffness=10.0d0)
-elements(3) = force_element(hinge=2, damping=0.9d0)
-call assembly%initialize(bodies, pins, [rigid_pose()], 0.0d0*x, elements)
+drive_motion(1)%hinge = 1
+drive_motion(1)%profile => sweep
+elements(1) = force_element(hinge=2, law=linear_spring(stiffness=10.0d0))
+elements(2) = force_element(hinge=2, law=viscous_damper(damping=0.9d0))
+call assembly%initialize(bodies, pins, [rigid_pose()], 0.0d0*x, &
+    elements, drive_motion)
 call model%initialize(assembly)
 
 ! After solving the DAE and initializing the results container:
-drive = history%element_effort(1)
-spring = history%element_effort(2)
-damper = history%element_effort(3)
+drive = history%element_effort(3)
+spring = history%element_effort(1)
+damper = history%element_effort(2)
 base = history%joint_force_history(1)
 pin = history%joint_force_history(2)
 ```
@@ -615,10 +616,12 @@ For example, this motor supplies 2 N·m against a torsional spring and damper
 at revolute joint 1. The spring is relaxed at zero relative angle.
 
 ```fortran
-type(force_element) :: drive
+type(force_element) :: loads(3)
 
-drive = force_element(hinge=1, motor=2.0d0, stiffness=3.0d0, damping=0.2d0)
-call assembly%initialize(bodies, joints, ground, gravity, elements=[drive])
+loads(1) = force_element(hinge=1, law=effort_motor(motor=2.0d0))
+loads(2) = force_element(hinge=1, law=linear_spring(stiffness=3.0d0))
+loads(3) = force_element(hinge=1, law=viscous_damper(damping=0.2d0))
+call assembly%initialize(bodies, joints, ground, gravity, elements=loads)
 call model%initialize(assembly)
 ```
 

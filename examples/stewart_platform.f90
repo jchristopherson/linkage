@@ -25,7 +25,7 @@ program stewart_platform
         CLR_PURPLE, CLR_TEAL, CLR_NAVY]
     type(rigid_body) :: platform(1)
     type(rigid_pose) :: ground(6)
-    type(force_element) :: legs(6)
+    type(motion_constraint) :: legs(6)
     type(floating_base_state) :: base(1)
     type(mechanism) :: assembly
     type(spatial_mechanism) :: model
@@ -60,14 +60,14 @@ program stewart_platform
         legs(i)%frame_a = i
         legs(i)%frame_b = i
     end do
-    legs(1)%motion => drive1
-    legs(2)%motion => drive2
-    legs(3)%motion => drive3
-    legs(4)%motion => drive4
-    legs(5)%motion => drive5
-    legs(6)%motion => drive6
+    legs(1)%profile => drive1
+    legs(2)%profile => drive2
+    legs(3)%profile => drive3
+    legs(4)%profile => drive4
+    legs(5)%profile => drive5
+    legs(6)%profile => drive6
     call assembly%initialize(platform, [joint ::], ground, &
-        [0.0d0,0.0d0,-9.81d0], legs)
+        [0.0d0,0.0d0,-9.81d0], motions=legs)
 
     ! All profiles start at their nominal lengths with zero velocity.
     base(1)%body = 1

@@ -13,6 +13,11 @@ module linkage_elements
     implicit none
     private
     public :: force_element
+    public :: force_law
+    public :: linear_spring
+    public :: viscous_damper
+    public :: effort_motor
+    public :: motion_constraint
     public :: element_set
     public :: motor_command
     public :: motion_profile
@@ -39,23 +44,104 @@ module linkage_elements
         end function
     end interface
 
-    type :: force_element
-        !! Use a positive hinge ID for torsion, otherwise supply two frames.
-        !! Passive and motor terms act in parallel. A prescribed actuator
-        !! instead supplies whatever effort enforces its motion.
-        integer :: hinge = 0
-        integer :: body_a = 0, body_b = 0, frame_a = 1, frame_b = 1
-        real(real64) :: stiffness = 0.0d0, damping = 0.0d0
+    type, abstract :: force_law
+        !! Stateless scalar constitutive law. Implement effort; override
+        !! potential when stored energy is known, including an explicit zero.
+        !! By default speed_slope uses a central difference and the law is
+        !! considered velocity dependent. Evaluations must be deterministic.
+    contains
+        procedure(law_effort), deferred :: effort
+        procedure :: speed_slope => finite_difference_slope
+        procedure :: velocity_dependent => law_velocity_dependent
+        procedure :: potential => unknown_potential
+        procedure :: validate => validate_law
+    end type
+
+    abstract interface
+        function law_effort(this, t, position, speed, periodic) result(effort)
+            !! Return signed effort positive toward increasing position.
+            import force_law, real64
+            class(force_law), intent(in) :: this
+                !! Law and its parameters.
+            real(real64), intent(in) :: t
+                !! Solver time, including repeated trial evaluations.
+            real(real64), intent(in) :: position
+                !! Separation or revolute angle in radians.
+            real(real64), intent(in) :: speed
+                !! Signed separation or angular rate.
+            logical, intent(in) :: periodic
+                !! True for spatial hinge angles, which have no winding.
+            real(real64) :: effort
+                !! Finite force or torque.
+        end function
+    end interface
+
+    type, extends(force_law) :: linear_spring
+        !! Linear spring using the shortest deflection for spatial hinges.
+        real(real64) :: stiffness = 0.0d0
+            !! Nonnegative force or torque per unit displacement.
         real(real64) :: rest = 0.0d0
-            !! Natural length or reference angle.
+            !! Natural length or reference angle; lengths are nonnegative.
+    contains
+        procedure :: effort => spring_effort
+        procedure :: speed_slope => spring_slope
+        procedure :: velocity_dependent => spring_velocity_dependent
+        procedure :: potential => spring_potential
+        procedure :: validate => validate_spring
+    end type
+
+    type, extends(force_law) :: viscous_damper
+        !! Linear viscous damper, storing no potential energy.
+        real(real64) :: damping = 0.0d0
+            !! Nonnegative force or torque per unit speed.
+    contains
+        procedure :: effort => damper_effort
+        procedure :: speed_slope => damper_slope
+        procedure :: potential => damper_potential
+        procedure :: validate => validate_damper
+    end type
+
+    type, extends(force_law) :: effort_motor
+        !! Constant effort plus an optional user command; stores no potential.
         real(real64) :: motor = 0.0d0
-            !! Constant effort bias added to the optional command.
+            !! Constant force or torque.
         procedure(motor_command), pointer, nopass :: command => null()
-        procedure(motion_profile), pointer, nopass :: motion => null()
+            !! Optional deterministic command; must outlive model and results.
+    contains
+        procedure :: effort => motor_effort
+        procedure :: potential => motor_potential
+        procedure :: validate => validate_motor
+    end type
+
+    type :: force_element
+        !! Owned scalar law and mount. Use a positive hinge ID for torsion,
+        !! otherwise supply frames on distinct bodies; body zero is ground.
+        integer :: hinge = 0
+            !! Revolute joint index, or zero for a distance mount.
+        integer :: body_a = 0, body_b = 0, frame_a = 1, frame_b = 1
+            !! Body and attachment-frame indices for a distance mount.
+        class(force_law), allocatable, private :: law
+    contains
+        procedure :: set_law
+    end type
+
+    interface force_element
+        module procedure make_force_element
+    end interface
+
+    type :: motion_constraint
+        !! Prescribed displacement, speed and acceleration on a scalar mount.
+        integer :: hinge = 0
+            !! Revolute joint index, or zero for a distance mount.
+        integer :: body_a = 0, body_b = 0, frame_a = 1, frame_b = 1
+            !! Body and attachment-frame indices for a distance mount.
+        procedure(motion_profile), pointer, nopass :: profile => null()
+            !! Required profile; must outlive the model and results.
     end type
 
     type :: component
-        type(force_element) :: law
+        type(force_element) :: element
+        procedure(motion_profile), pointer, nopass :: motion => null()
         type(spatial_connection) :: link
         integer :: row = 0
             !! One-based index within the trailing motion block, zero for loads.
@@ -87,12 +173,299 @@ module linkage_elements
 
 contains
 ! ------------------------------------------------------------------------------
-    subroutine compile_elements(this, laws, bodies, ground, joints, rows)
+    function make_force_element(hinge, body_a, body_b, frame_a, frame_b, &
+        law) result(element)
+        !! Construct an element. A law is required before initialization.
+        integer, intent(in), optional :: hinge
+            !! Revolute joint index; zero selects a distance mount.
+        integer, intent(in), optional :: body_a
+            !! First body index, or zero for ground.
+        integer, intent(in), optional :: body_b
+            !! Second body index, or zero for ground.
+        integer, intent(in), optional :: frame_a
+            !! First attachment frame index.
+        integer, intent(in), optional :: frame_b
+            !! Second attachment frame index.
+        class(force_law), intent(in), optional :: law
+            !! Law copied into the element.
+        type(force_element) :: element
+            !! Constructed element.
+
+        if (present(hinge)) element%hinge = hinge
+        if (present(body_a)) element%body_a = body_a
+        if (present(body_b)) element%body_b = body_b
+        if (present(frame_a)) element%frame_a = frame_a
+        if (present(frame_b)) element%frame_b = frame_b
+        if (present(law)) call element%set_law(law)
+    end function
+
+! ------------------------------------------------------------------------------
+    subroutine set_law(this, law)
+        !! Replace the law with an owned copy.
+        class(force_element), intent(inout) :: this
+            !! Element to update.
+        class(force_law), intent(in) :: law
+            !! Law to copy; pointer components retain Fortran pointer semantics.
+
+        if (allocated(this%law)) deallocate(this%law)
+        allocate(this%law, source=law)
+    end subroutine
+
+! ------------------------------------------------------------------------------
+    function finite_difference_slope(this, t, position, speed, &
+        periodic) result(slope)
+        !! Central difference in speed; the caller rejects nonfinite results.
+        class(force_law), intent(in) :: this
+            !! Law to evaluate.
+        real(real64), intent(in) :: t
+            !! Solver time.
+        real(real64), intent(in) :: position
+            !! Element position.
+        real(real64), intent(in) :: speed
+            !! Element speed.
+        logical, intent(in) :: periodic
+            !! True for a spatial hinge.
+        real(real64) :: slope, delta
+            !! Derivative of effort with respect to speed and difference step.
+        delta = epsilon(1.0d0)**(1.0d0/3)*max(1.0d0,abs(speed))
+        slope = (this%effort(t, position, speed+delta, periodic) - &
+            this%effort(t, position, speed-delta, periodic))/(2.0d0*delta)
+    end function
+
+! ------------------------------------------------------------------------------
+    logical function law_velocity_dependent(this) result(active)
+        !! Conservatively assume custom laws can depend on speed.
+        class(force_law), intent(in) :: this
+            !! Law to inspect.
+        !! Returns true unless overridden.
+        active = .true.
+    end function
+
+! ------------------------------------------------------------------------------
+    function unknown_potential(this, t, position, periodic) result(energy)
+        !! Reject an energy query until the custom law provides its potential.
+        class(force_law), intent(in) :: this
+            !! Law to evaluate.
+        real(real64), intent(in) :: t
+            !! Solver time.
+        real(real64), intent(in) :: position
+            !! Element position.
+        logical, intent(in) :: periodic
+            !! True for a spatial hinge.
+        real(real64) :: energy
+            !! Unavailable potential.
+        error stop "element: potential energy unavailable"
+    end function
+
+! ------------------------------------------------------------------------------
+    subroutine validate_law(this, is_length)
+        !! Default validation for custom laws; override to reject invalid data.
+        class(force_law), intent(in) :: this
+            !! Law to validate.
+        logical, intent(in) :: is_length
+            !! True for a frame-distance mount.
+    end subroutine
+
+! ------------------------------------------------------------------------------
+    function spring_effort(this, t, position, speed, periodic) result(effort)
+        !! Return the restoring force or torque.
+        class(linear_spring), intent(in) :: this
+            !! Spring parameters.
+        real(real64), intent(in) :: t
+            !! Solver time.
+        real(real64), intent(in) :: position
+            !! Element position.
+        real(real64), intent(in) :: speed
+            !! Element speed.
+        logical, intent(in) :: periodic
+            !! True for a spatial hinge.
+        real(real64) :: effort, dx
+            !! Signed effort and deflection.
+        dx = position - this%rest
+        if (periodic) dx = atan2(sin(dx),cos(dx))
+        effort = -this%stiffness*dx
+    end function
+
+! ------------------------------------------------------------------------------
+    function spring_slope(this, t, position, speed, periodic) result(slope)
+        !! The spring effort is independent of speed.
+        class(linear_spring), intent(in) :: this
+            !! Spring parameters.
+        real(real64), intent(in) :: t
+            !! Solver time.
+        real(real64), intent(in) :: position
+            !! Element position.
+        real(real64), intent(in) :: speed
+            !! Element speed.
+        logical, intent(in) :: periodic
+            !! True for a spatial hinge.
+        real(real64) :: slope
+            !! Zero speed derivative.
+        slope = 0.0d0
+    end function
+
+! ------------------------------------------------------------------------------
+    logical function spring_velocity_dependent(this) result(active)
+        !! Report that the spring effort is independent of speed.
+        class(linear_spring), intent(in) :: this
+            !! Spring parameters.
+        active = .false.
+    end function
+
+! ------------------------------------------------------------------------------
+    function spring_potential(this, t, position, periodic) result(energy)
+        !! Return elastic potential using the same deflection as effort.
+        class(linear_spring), intent(in) :: this
+            !! Spring parameters.
+        real(real64), intent(in) :: t
+            !! Solver time.
+        real(real64), intent(in) :: position
+            !! Element position.
+        logical, intent(in) :: periodic
+            !! True for a spatial hinge.
+        real(real64) :: energy, dx
+            !! Potential and deflection.
+        dx = position - this%rest
+        if (periodic) dx = atan2(sin(dx),cos(dx))
+        energy = 0.5d0*this%stiffness*dx**2
+    end function
+
+! ------------------------------------------------------------------------------
+    subroutine validate_spring(this, is_length)
+        !! Reject nonfinite or negative stiffness and negative rest lengths.
+        class(linear_spring), intent(in) :: this
+            !! Spring parameters.
+        logical, intent(in) :: is_length
+            !! True for a frame-distance mount.
+        if (.not.all(ieee_is_finite([this%stiffness, this%rest]))) &
+            error stop "element: nonfinite spring"
+        if (this%stiffness < 0.0d0) error stop "element: negative stiffness"
+        if (is_length .and. this%rest < 0.0d0) &
+            error stop "element: negative length"
+    end subroutine
+
+! ------------------------------------------------------------------------------
+    function damper_effort(this, t, position, speed, periodic) result(effort)
+        !! Return the effort opposing element speed.
+        class(viscous_damper), intent(in) :: this
+            !! Damper parameters.
+        real(real64), intent(in) :: t
+            !! Solver time.
+        real(real64), intent(in) :: position
+            !! Element position.
+        real(real64), intent(in) :: speed
+            !! Element speed.
+        logical, intent(in) :: periodic
+            !! True for a spatial hinge.
+        real(real64) :: effort
+            !! Signed force or torque.
+        effort = -this%damping*speed
+    end function
+
+! ------------------------------------------------------------------------------
+    function damper_slope(this, t, position, speed, periodic) result(slope)
+        !! Return the analytic speed derivative.
+        class(viscous_damper), intent(in) :: this
+            !! Damper parameters.
+        real(real64), intent(in) :: t
+            !! Solver time.
+        real(real64), intent(in) :: position
+            !! Element position.
+        real(real64), intent(in) :: speed
+            !! Element speed.
+        logical, intent(in) :: periodic
+            !! True for a spatial hinge.
+        real(real64) :: slope
+            !! Negative damping coefficient.
+        slope = -this%damping
+    end function
+
+! ------------------------------------------------------------------------------
+    subroutine validate_damper(this, is_length)
+        !! Reject a nonfinite or negative damping coefficient.
+        class(viscous_damper), intent(in) :: this
+            !! Damper parameters.
+        logical, intent(in) :: is_length
+            !! True for a frame-distance mount.
+        if (.not.ieee_is_finite(this%damping)) &
+            error stop "element: nonfinite damping"
+        if (this%damping < 0.0d0) error stop "element: negative damping"
+    end subroutine
+
+! ------------------------------------------------------------------------------
+    function motor_effort(this, t, position, speed, periodic) result(effort)
+        !! Return the bias plus any user command.
+        class(effort_motor), intent(in) :: this
+            !! Motor parameters.
+        real(real64), intent(in) :: t
+            !! Solver time.
+        real(real64), intent(in) :: position
+            !! Element position.
+        real(real64), intent(in) :: speed
+            !! Element speed.
+        logical, intent(in) :: periodic
+            !! True for a spatial hinge.
+        real(real64) :: effort
+            !! Signed force or torque.
+        effort = this%motor
+        if (associated(this%command)) &
+            effort = effort + this%command(t,position,speed)
+    end function
+
+! ------------------------------------------------------------------------------
+    function damper_potential(this, t, position, periodic) result(energy)
+        !! A viscous damper stores no potential.
+        class(viscous_damper), intent(in) :: this
+            !! Damper parameters.
+        real(real64), intent(in) :: t
+            !! Solver time.
+        real(real64), intent(in) :: position
+            !! Element position.
+        logical, intent(in) :: periodic
+            !! True for a spatial hinge.
+        real(real64) :: energy
+            !! Zero potential.
+        energy = 0.0d0
+    end function
+
+! ------------------------------------------------------------------------------
+    function motor_potential(this, t, position, periodic) result(energy)
+        !! The motor contribution is treated as external work.
+        class(effort_motor), intent(in) :: this
+            !! Motor parameters.
+        real(real64), intent(in) :: t
+            !! Solver time.
+        real(real64), intent(in) :: position
+            !! Element position.
+        logical, intent(in) :: periodic
+            !! True for a spatial hinge.
+        real(real64) :: energy
+            !! Zero potential.
+        energy = 0.0d0
+    end function
+
+! ------------------------------------------------------------------------------
+    subroutine validate_motor(this, is_length)
+        !! Reject a nonfinite constant motor effort.
+        class(effort_motor), intent(in) :: this
+            !! Motor parameters.
+        logical, intent(in) :: is_length
+            !! True for a frame-distance mount.
+        if (.not.ieee_is_finite(this%motor)) &
+            error stop "element: nonfinite motor"
+    end subroutine
+
+! ------------------------------------------------------------------------------
+    subroutine compile_elements(this, laws, motions, bodies, ground, joints, &
+        rows)
         !! Validate mounts and cache offsets relative to each mass center.
+        !! Missing laws or profiles and invalid mounts cause error stop.
         class(element_set), intent(inout) :: this
             !! Replaced on each mechanism initialization.
-        type(force_element), intent(in), dimension(:) :: laws
+        type(force_element), intent(in), optional, dimension(:) :: laws
             !! Elements in user order, independent of joint numbering.
+        type(motion_constraint), intent(in), optional, dimension(:) :: motions
+            !! Prescribed motions in user order, after the force elements.
         type(rigid_body), intent(in), dimension(:) :: bodies
             !! Validated bodies and local frames.
         type(rigid_pose), intent(in), dimension(:) :: ground
@@ -101,33 +474,42 @@ contains
             !! Validated connections.
         integer, intent(in) :: rows
             !! Spatial joint rows before normalization.
-        integer :: i, j, b, f
+        integer :: i, j, b, f, n, m
 
         if (allocated(this%items)) deallocate(this%items)
-        allocate(this%items(size(laws)))
+        n = 0
+        m = 0
+        if (present(laws)) n = size(laws)
+        if (present(motions)) m = size(motions)
+        allocate(this%items(n+m))
         this%rows = 0
         this%stride = 7
         this%moving_count = size(bodies)
         this%base_rows = rows + size(bodies)
-        do i = 1, size(laws)
-            associate (a => laws(i), c => this%items(i)%link)
-                if (.not.all(ieee_is_finite([a%stiffness, a%damping, &
-                    a%rest, a%motor]))) error stop "element: nonfinite law"
-                if (min(a%stiffness,a%damping) < 0.0d0) &
-                    error stop "element: negative stiffness or damping"
-                this%items(i)%law = a
-                if (associated(a%motion)) then
-                    if (associated(a%command) .or. a%motor /= 0.0d0 .or. &
-                        a%stiffness /= 0.0d0 .or. a%damping /= 0.0d0) &
-                        error stop "element: separate loads from motion"
-                    this%rows = this%rows + 1
-                    this%items(i)%row = this%rows
-                end if
+        do i = 1, n
+            this%items(i)%element = laws(i)
+            if (.not.allocated(this%items(i)%element%law)) &
+                error stop "element: missing force law"
+        end do
+        do i = 1, m
+            if (.not.associated(motions(i)%profile)) &
+                error stop "element: missing motion profile"
+            this%items(n+i)%element%hinge = motions(i)%hinge
+            this%items(n+i)%element%body_a = motions(i)%body_a
+            this%items(n+i)%element%body_b = motions(i)%body_b
+            this%items(n+i)%element%frame_a = motions(i)%frame_a
+            this%items(n+i)%element%frame_b = motions(i)%frame_b
+            this%items(n+i)%motion => motions(i)%profile
+            this%items(n+i)%row = i
+        end do
+        this%rows = m
+        do i = 1, n+m
+            associate (a => this%items(i)%element, c => this%items(i)%link)
+                if (allocated(a%law)) call a%law%validate(a%hinge == 0)
                 if (a%hinge == 0) then
                     if (min(a%body_a,a%body_b) < 0 .or. &
                         max(a%body_a,a%body_b) > size(bodies) .or. &
                         a%body_a == a%body_b) error stop "element: bodies"
-                    if (a%rest < 0.0d0) error stop "element: negative length"
                     c%measure = frame_distance
                     c%edge%body_a = a%body_a
                     c%edge%body_b = a%body_b
@@ -216,8 +598,7 @@ contains
                     j = size(endpoints,2) - this%rows + c%row
                     endpoints(:,j) = [a,b]
                 else if (min(a,b) > 0 .and. (positions .or. &
-                    c%law%damping /= 0.0d0 &
-                    .or. associated(c%law%command))) then
+                    c%element%law%velocity_dependent())) then
                     adjacent(a,b) = .true.
                     adjacent(b,a) = .true.
                 end if
@@ -227,16 +608,15 @@ contains
 
 ! ------------------------------------------------------------------------------
     logical function velocity_dependent(this) result(active)
-        !! Only dampers and user motor laws can depend on endpoint rates.
+        !! True if any force law can depend on endpoint rates.
         class(element_set), intent(in) :: this
             !! Compiled equations.
         integer :: i
 
         active = .true.
         do i = 1, this%element_count()
-            associate (a => this%items(i)%law)
-                if (a%damping /= 0.0d0 .or. associated(a%command)) return
-            end associate
+            if (this%items(i)%row > 0) cycle
+            if (this%items(i)%element%law%velocity_dependent()) return
         end do
         active = .false.
     end function
@@ -265,10 +645,10 @@ contains
                 map(row) = constraint_row( &
                     row=row, &
                     kind=CONSTRAINT_MOTION, &
-                    index=i, &
+                    index=this%items(i)%row, &
                     body_a=edge%body_a, &
                     body_b=edge%body_b, &
-                    is_length=this%items(i)%law%hinge == 0 &
+                    is_length=this%items(i)%element%hinge == 0 &
                 )
             end associate
         end do
@@ -383,9 +763,9 @@ contains
             !! Evaluation time.
         real(real64) :: target(3)
 
-        target = item%law%motion(t)
+        target = item%motion(t)
         if (.not.all(ieee_is_finite(target))) error stop "nonfinite motion"
-        if (item%law%hinge == 0 .and. target(1) <= 0.0d0) &
+        if (item%element%hinge == 0 .and. target(1) <= 0.0d0) &
             error stop "element: prescribed length must be positive"
     end function
 
@@ -450,25 +830,11 @@ contains
             if (.not.present(g)) cycle
             target = prescription(this%items(i), time)
             x = x - target(1)
-            if (this%stride == 7 .and. this%items(i)%law%hinge > 0) &
+            if (this%stride == 7 .and. this%items(i)%element%hinge > 0) &
                 x = atan2(sin(x),cos(x))
             g(size(g)+j) = x
         end do
     end subroutine
-
-! ------------------------------------------------------------------------------
-    real(real64) function extension(this, i, x) result(dx)
-        !! Spatial quaternions cannot store winding; use the shortest twist.
-        class(element_set), intent(in) :: this
-            !! Compiled equations.
-        integer, intent(in) :: i
-            !! Element index.
-        real(real64), intent(in) :: x
-            !! Current coordinate.
-        dx = x - this%items(i)%law%rest
-        if (this%stride == 7 .and. this%items(i)%law%hinge > 0) &
-            dx = atan2(sin(dx),cos(dx))
-    end function
 
 ! ------------------------------------------------------------------------------
     function element_effort(this, id, t, q, v, lambda, gradient) result(load)
@@ -476,7 +842,7 @@ contains
         class(element_set), intent(in) :: this
             !! Compiled equations.
         integer, intent(in) :: id
-            !! One-based element ID.
+            !! One-based ID: force elements first, then prescribed motions.
         real(real64), intent(in) :: t
             !! Time of the sample.
         real(real64), intent(in), dimension(:) :: q, v
@@ -507,11 +873,8 @@ contains
             if (present(gradient)) gradient = grad
             if (item%row > 0) return
             speed = dot_product(grad,v)
-            associate (a => item%law)
-                load = a%motor - a%stiffness*extension(this,id,x) - &
-                    a%damping*speed
-                if (associated(a%command)) load = load + a%command(t,x,speed)
-            end associate
+            load = item%element%law%effort(t, x, speed, &
+                this%stride == 7 .and. item%element%hinge > 0)
         end associate
         if (.not.ieee_is_finite(load)) error stop "nonfinite element effort"
     end function
@@ -544,10 +907,9 @@ contains
 
 ! ------------------------------------------------------------------------------
     subroutine velocity_jacobian(this, q, v, t, jac)
-        !! Derivative of the element loads of add_loads with respect to the
-        !! rates. Dampers are analytic. A user command has no derivative, so
-        !! its scalar speed slope alone is a central difference. A nonfinite
-        !! slope causes error stop.
+        !! Derivative of element loads with respect to rates. Laws may
+        !! override the scalar speed derivative; the default is a central
+        !! difference. A nonfinite slope causes error stop.
         class(element_set), intent(in) :: this
             !! Compiled equations.
         real(real64), intent(in), dimension(:) :: q
@@ -555,25 +917,21 @@ contains
         real(real64), intent(in), dimension(:) :: v
             !! Physical rates.
         real(real64), intent(in) :: t
-            !! Motor command time.
+            !! Evaluation time.
         real(real64), intent(out), dimension(:,:) :: jac
             !! Square matrix dF/dv of order size(q).
-        real(real64) :: x, speed, slope, delta, grad(size(q))
+        real(real64) :: x, speed, slope, grad(size(q))
         integer :: i, j
 
         jac = 0.0d0
         do i = 1, this%element_count()
             if (this%items(i)%row > 0) cycle
-            associate (a => this%items(i)%law)
-                if (a%damping == 0.0d0 .and. .not.associated(a%command)) cycle
+            associate (a => this%items(i)%element)
+                if (.not.a%law%velocity_dependent()) cycle
                 call measure(this, i, q, x, grad)
-                slope = -a%damping
-                if (associated(a%command)) then
-                    speed = dot_product(grad, v)
-                    delta = epsilon(1.0d0)**(1.0d0/3)*max(1.0d0,abs(speed))
-                    slope = slope + (a%command(t, x, speed+delta) - &
-                        a%command(t, x, speed-delta))/(2.0d0*delta)
-                end if
+                speed = dot_product(grad, v)
+                slope = a%law%speed_slope(t, x, speed, &
+                    this%stride == 7 .and. a%hinge > 0)
             end associate
             if (.not.ieee_is_finite(slope)) error stop "nonfinite element slope"
             do j = 1, size(q)
@@ -583,21 +941,31 @@ contains
     end subroutine
 
 ! ------------------------------------------------------------------------------
-    function spring_energy(this, q) result(u)
-        !! Elastic energy only; motors and dampers store no potential.
+    function spring_energy(this, q, t) result(u)
+        !! Sum law potentials. Missing or nonfinite potentials cause error stop.
         class(element_set), intent(in) :: this
             !! Compiled equations.
         real(real64), intent(in), dimension(:) :: q
             !! Coordinates.
-        real(real64) :: u, x, grad(size(q))
+        real(real64), intent(in), optional :: t
+            !! Evaluation time; default zero.
+        real(real64) :: u, x, grad(size(q)), time, value
+            !! Total stored potential and evaluation workspace.
         integer :: i
 
         u = 0.0d0
+        time = 0.0d0
+        if (present(t)) time = t
         do i = 1, this%element_count()
-            associate (k => this%items(i)%law%stiffness)
-                if (k == 0.0d0) cycle
+            if (this%items(i)%row > 0) cycle
+            associate (a => this%items(i)%element)
                 call measure(this, i, q, x, grad)
-                u = u + 0.5d0*k*extension(this,i,x)**2
+                value = a%law%potential(time, x, &
+                    this%stride == 7 .and. a%hinge > 0)
+                if (.not.ieee_is_finite(value)) error stop "nonfinite potential"
+                u = u + value
+                if (.not.ieee_is_finite(u)) &
+                    error stop "nonfinite total potential"
             end associate
         end do
     end function

@@ -583,7 +583,7 @@ contains
     end function
 
 ! ------------------------------------------------------------------------------
-    subroutine energy(this, q, v, kinetic, potential)
+    subroutine energy(this, q, v, kinetic, potential, t, include_law_potential)
         !! Physical energies without auxiliary radial inertia. Invalid input
         !! causes error stop.
         class(spatial_mechanism), intent(in) :: this
@@ -596,6 +596,11 @@ contains
             !! Total translational and rotational kinetic energy.
         real(real64), intent(out) :: potential
             !! Gravitational and elastic potential.
+        real(real64), intent(in), optional :: t
+            !! Evaluation time, default zero.
+        logical, intent(in), optional :: include_law_potential
+            !! Include law potentials when true; default true. When false,
+            !! potential contains only gravitational energy.
         real(real64) :: omega(3), p(4)
         integer :: i, k
 
@@ -603,7 +608,12 @@ contains
         if (size(v) /= size(q) .or. .not.all(ieee_is_finite(v))) &
             error stop "spatial: invalid velocity"
         kinetic = 0.0d0
-        potential = this%spring_energy(q)
+        potential = 0.0d0
+        if (present(include_law_potential)) then
+            if (include_law_potential) potential = this%spring_energy(q, t)
+        else
+            potential = this%spring_energy(q, t)
+        end if
         do i = 1, size(this%bodies)
             k = 7*i
             p = q(k-3:k)

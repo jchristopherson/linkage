@@ -270,7 +270,7 @@ contains
 
     subroutine check_spatial_drive()
         type(rigid_body) :: body(1)
-        type(force_element) :: drive(1)
+        type(motion_constraint) :: drive(1)
         type(mechanism) :: assembly
         type(spatial_mechanism) :: model
         real(real64), allocatable :: q(:), v(:)
@@ -279,9 +279,9 @@ contains
 
         body(1)%frames = [rigid_pose()]
         drive(1)%hinge = 1
-        drive(1)%motion => profile
+        drive(1)%profile => profile
         call assembly%initialize(body, [joint(revolute_joint,0,1)], &
-            [rigid_pose()], [0.0d0,0.0d0,0.0d0], drive)
+            [rigid_pose()], [0.0d0,0.0d0,0.0d0], motions=drive)
         call solver%assemble(assembly, model, [0.25d0], [integer ::], &
             [real(real64) ::], [real(real64) ::], q, v, status, time=0.25d0)
         if (status /= SOLVE_SUCCESS) error stop "spatial drive initialization"
@@ -296,7 +296,7 @@ contains
 
     subroutine check_driven_floating_base()
         type(rigid_body) :: bodies(2)
-        type(force_element) :: drive(1)
+        type(motion_constraint) :: drive(1)
         type(floating_base_state) :: base(1)
         type(mechanism) :: assembly
         type(planar_mechanism) :: planar
@@ -308,9 +308,9 @@ contains
         bodies(1)%frames = [rigid_pose()]
         bodies(2)%frames = [rigid_pose()]
         drive(1)%body_b = 1
-        drive(1)%motion => profile
+        drive(1)%profile => profile
         call assembly%initialize(bodies, [joint(revolute_joint,1,2)], &
-            [rigid_pose()], [0.0d0,0.0d0,0.0d0], drive)
+            [rigid_pose()], [0.0d0,0.0d0,0.0d0], motions=drive)
         base(1)%body = 1
         base(1)%pose = rigid_pose([0.3d0,0.0d0,0.0d0])
         base(1)%linear_velocity = [0.4d0,0.0d0,0.0d0]

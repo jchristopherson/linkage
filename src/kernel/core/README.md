@@ -96,8 +96,8 @@ second frame on body 1:
 type(force_element) :: elements(2)
 
 elements(1) = force_element(body_b=1, frame_a=2, frame_b=2, &
-    rest=0.5d0, stiffness=100.0d0)
-elements(2) = force_element(hinge=1, damping=0.2d0)
+    law=linear_spring(rest=0.5d0, stiffness=100.0d0))
+elements(2) = force_element(hinge=1, law=viscous_damper(damping=0.2d0))
 call assembly%initialize(bodies, joints, ground, gravity, elements)
 ```
 

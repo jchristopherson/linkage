@@ -6,7 +6,9 @@ module linkage
     use linkage_rigid_body
     use linkage_joints
     use linkage_constraint_rows
-    use linkage_elements, only : force_element, motor_command, motion_profile
+    use linkage_elements, only : force_element, force_law, linear_spring, &
+        viscous_damper, effort_motor, motion_constraint, motor_command, &
+        motion_profile
     use linkage_mechanism
     use linkage_planar
     use linkage_spatial

@@ -35,3 +35,6 @@ set_tests_properties(linkage.invalid_results PROPERTIES
 add_test(NAME linkage.ground_moment COMMAND linkage_planar_dae_tests ground)
 set_tests_properties(linkage.ground_moment PROPERTIES
     PASS_REGULAR_EXPRESSION "planar mechanism: ground has no mass center")
+add_test(NAME linkage.unknown_potential COMMAND linkage_elements_tests unknown_energy)
+set_tests_properties(linkage.unknown_potential PROPERTIES
+    PASS_REGULAR_EXPRESSION "element: potential energy unavailable")

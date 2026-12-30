@@ -14,7 +14,7 @@ module linkage_constraint_rows
     integer, parameter :: CONSTRAINT_JOINT = 1
         !! An equation holding two attachment frames together.
     integer, parameter :: CONSTRAINT_MOTION = 2
-        !! A prescribed motion of a force element.
+        !! A prescribed motion constraint.
     integer, parameter :: CONSTRAINT_QUATERNION = 3
         !! The unit length of a spatial body's orientation quaternion.
 
@@ -25,7 +25,7 @@ module linkage_constraint_rows
         integer :: kind = 0
             !! CONSTRAINT_JOINT, CONSTRAINT_MOTION or CONSTRAINT_QUATERNION.
         integer :: index = 0
-            !! Joint, force element or body number, according to kind.
+            !! Joint, motion-constraint or body number, according to kind.
         integer :: component = 1
             !! One-based equation number within that source.
         integer :: body_a = 0
@@ -60,7 +60,7 @@ contains
                 "), equation ", this%component
         case (CONSTRAINT_MOTION)
             write(buffer, "(a,i0,a,i0,a,i0,a)") &
-                "prescribed motion of element ", this%index, " (bodies ", &
+                "prescribed motion ", this%index, " (bodies ", &
                 this%body_a, "-", this%body_b, ")"
         case (CONSTRAINT_QUATERNION)
             write(buffer, "(a,i0)") "quaternion length of body ", this%index

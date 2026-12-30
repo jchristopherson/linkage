@@ -193,7 +193,7 @@ contains
 
     subroutine check_driven()
         type(rigid_body) :: rotor(1)
-        type(force_element) :: drive(1)
+        type(motion_constraint) :: drive(1)
         type(mechanism) :: driven
         type(planar_mechanism) :: driven_model
         type(linkage_results) :: samples
@@ -204,9 +204,9 @@ contains
 
         rotor(1)%frames = [rigid_pose()]
         drive(1)%hinge = 1
-        drive(1)%motion => profile
+        drive(1)%profile => profile
         call driven%initialize(rotor, [joint(revolute_joint,0,1)], &
-            [rigid_pose()], [0.0d0,0.0d0,0.0d0], drive)
+            [rigid_pose()], [0.0d0,0.0d0,0.0d0], motions=drive)
         call solver%assemble(driven, driven_model, [0.25d0], &
             [integer ::], [real(real64) ::], [real(real64) ::], &
             position, velocity, state, time=0.25d0)
@@ -271,7 +271,7 @@ contains
         rotor(1)%frames = [rigid_pose()]
         call rotor_assembly%initialize(rotor, [joint(revolute_joint,0,1)], &
             [rigid_pose()], [0.0d0,0.0d0,0.0d0], &
-            [force_element(hinge=1,stiffness=4.0d0)])
+            [force_element(hinge=1,law=linear_spring(stiffness=4.0d0))])
         call solver%assemble(rotor_assembly, rotor_model, [1.0d0], &
             [1], [1.0d0], [0.0d0], position, velocity, state)
         if (state /= SOLVE_SUCCESS) error stop "README initialization"

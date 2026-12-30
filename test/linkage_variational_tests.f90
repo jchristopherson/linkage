@@ -32,7 +32,7 @@ contains
         integer :: i
 
         body(1)%frames = [rigid_pose()]
-        spring(1) = force_element(hinge=1, stiffness=4.0d0)
+        spring(1) = force_element(hinge=1, law=linear_spring(stiffness=4.0d0))
         call assembly%initialize(body, [joint(revolute_joint,0,1)], &
             [rigid_pose()], zero, spring)
         call model%initialize(assembly)
@@ -77,7 +77,8 @@ contains
 
         body(1)%frames = [rigid_pose()]
         call assembly%initialize(body, [joint(revolute_joint,0,1)], &
-            [rigid_pose()], zero, [force_element(hinge=1, damping=2.0d0)])
+            [rigid_pose()], zero, &
+            [force_element(hinge=1, law=viscous_damper(damping=2.0d0))])
         call model%initialize(assembly)
         call solver%solve(model, [0.0d0,0.1d0,0.2d0], [zero,z])
         call history%initialize(model, solver%get_ode_results())
@@ -193,7 +194,7 @@ contains
         bodies(13)%frames = [rigid_pose()]
         edges(13) = joint(revolute_joint,0,13)
         damper(1) = force_element(body_a=ids(1),body_b=ids(12), &
-            frame_a=3,frame_b=3,damping=4.0d0)
+            frame_a=3,frame_b=3,law=viscous_damper(damping=4.0d0))
         call assembly%initialize(bodies, edges, [rigid_pose()], -9.81d0*y, &
             damper)
         call model%initialize(assembly)

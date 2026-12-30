@@ -246,7 +246,7 @@ contains
         class(linkage_results), intent(in) :: this
             !! Initialized snapshot.
         integer, intent(in) :: id
-            !! One-based element index including prescribed actuators.
+            !! One-based ID: force elements first, then prescribed motions.
         real(real64), allocatable, dimension(:) :: load, s
             !! Force or torque history and sample workspace.
         integer :: i, n, m
@@ -425,7 +425,8 @@ contains
         allocate(values(this%count()))
         do i = 1, this%count()
             state = this%solution%selected_state(i)
-            call this%spatial%energy(state(:n), state(n+1:2*n), t, u)
+            call this%spatial%energy(state(:n), state(n+1:2*n), t, u, &
+                this%solution%solution_point(i), .not.kinetic)
             values(i) = merge(t, u, kinetic)
         end do
     end function
@@ -456,8 +457,9 @@ contains
 
 ! ------------------------------------------------------------------------------
     function potential_energy(this) result(energy)
-        !! Gravitational potential relative to the world origin plus springs.
-        !! Uninitialized results cause error stop.
+        !! Gravitational potential relative to the world origin plus law
+        !! potentials. Uninitialized results or unavailable law potentials
+        !! cause error stop.
         class(linkage_results), intent(in) :: this
             !! Initialized snapshot.
         real(real64), allocatable, dimension(:) :: energy
@@ -478,7 +480,8 @@ contains
         if (this%model%element_count() == 0) return
         do j = 1, this%count()
             state = this%solution%selected_state(j)
-            energy(j) = energy(j) + this%model%spring_energy(state(:this%n))
+            energy(j) = energy(j) + this%model%spring_energy(state(:this%n), &
+                this%solution%solution_point(j))
         end do
     end function
 
