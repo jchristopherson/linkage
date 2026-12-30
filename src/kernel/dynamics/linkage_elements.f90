@@ -143,6 +143,7 @@ module linkage_elements
         class(force_law), allocatable, private :: law
     contains
         procedure :: set_law
+        procedure :: get_law
     end type
 
     interface force_element
@@ -192,6 +193,17 @@ module linkage_elements
     end type
 
 contains
+! ------------------------------------------------------------------------------
+    subroutine get_law(this, law)
+        !! Return an independent copy of the element's law, if assigned.
+        class(force_element), intent(in) :: this
+            !! Element to inspect.
+        class(force_law), allocatable, intent(out) :: law
+            !! Copied law; unallocated if no law has been assigned.
+
+        if (allocated(this%law)) allocate(law, source=this%law)
+    end subroutine
+
 ! ------------------------------------------------------------------------------
     function make_force_element(hinge, body_a, body_b, frame_a, frame_b, &
         law, joint_id) result(element)

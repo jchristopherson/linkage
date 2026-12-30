@@ -244,6 +244,69 @@ one to the input body's frames if a load needs it. Torsional elements can use
 a revolute joint's row number as their `hinge` ID. Existing kernel limitations
 on force-element and prescribed-motion mounts still apply.
 
+## Inverse kinematics
+
+`solve_ik` finds a **local** solution from a supplied seed for the tool pose in
+world coordinates. It works with either DH convention, including base and tool
+offsets. Full-pose and position-only tasks can be underdetermined or
+overdetermined. Revolute coordinates remain unwrapped, and different seeds may
+converge to different solutions.
+
+The residual combines world position error and the shortest rotation vector
+between current and target orientations. The angular component is weighted by
+the ratio of the two tolerances; convergence requires each enabled error norm
+to satisfy its own tolerance. Quaternion signs represent the same orientation.
+The numerical damped least-squares iteration enforces bounds at each trial; it
+does not merely clip the final answer. It is local and can stagnate at a
+singularity, a bound, or a non-solution. Failure does **not** prove that the
+target is globally unreachable or that no other branch exists.
+
+Pass the same kernel force elements used by `build_mechanism` to `solve_ik`.
+Each joint-mounted `compliant_stop` contact threshold is treated as a hard IK
+bound; other force laws are ignored. Multiple stops on one side intersect.
+Stiffness and damping affect dynamics, not the IK bound: even a zero-stiffness
+stop supplies a threshold when passed to IK. A seed outside any bound is
+rejected, not projected. Stop mounts and parameters must be valid; a
+distance-mounted stop cannot define a DH coordinate bound.
+
+These are **planning bounds**, not rigid dynamical constraints. The compliant
+stops allow penetration during simulation. Moreover, spatial revolute stops
+measure a principal angle in $[-\pi,\pi]$, while IK uses unwrapped coordinates.
+Revolute stop thresholds must lie strictly inside that interval, and users
+must choose coordinates and trajectories on the same principal branch without
+crossing its cut. IK does not enforce the branch cut itself.
+
+```fortran
+type(dh_chain) :: robot
+type(dh_link) :: links(2)
+type(force_element) :: stops(2)
+type(rigid_pose), allocatable :: poses(:)
+type(ik_options) :: settings
+type(ik_result) :: solution
+
+links(1) = dh_link(a=1.0d0)
+links(2) = dh_link(a=0.5d0)
+call robot%initialize(links)
+stops(1) = force_element(hinge=1, &
+    law=compliant_stop(limit=-1.0d0, stiffness=1000.0d0, upper=.false.))
+stops(2) = force_element(hinge=1, &
+    law=compliant_stop(limit=1.0d0, stiffness=1000.0d0))
+poses = robot%forward([0.3d0,-0.5d0])
+settings%position_only = .true.
+solution = solve_ik(robot, poses(3), [0.0d0,0.0d0], settings, stops)
+if (solution%status /= SOLVE_SUCCESS) error stop "IK did not converge"
+print *, solution%coordinates, solution%position_error
+```
+
+`ik_options` defaults to full-pose, position and orientation tolerances of
+$10^{-8}$ in model length units and radians, and 200 iterations. `ik_result`
+reports `status`, `iterations`, `position_error`, `orientation_error` and the
+last feasible `coordinates`. Invalid inputs return `SOLVE_INVALID_INPUT` and
+leave coordinates unallocated. Iteration failure returns
+`SOLVE_NO_CONVERGENCE`; a failed linear solve returns `SOLVE_SINGULAR`.
+For position-only solves, the orientation error is reported but not used for
+convergence. The target pose must still contain a valid orientation.
+
 For the **standard** kernel mapping, let $X_i$ be `body_poses(i)` (identity
 by default) and $C_i = A_i(0)$. The parent attachment is DH frame $i-1$ expressed in the
 parent body ($X_{i-1}^{-1}$), except that the first parent attachment is
@@ -276,7 +339,7 @@ resets omitted base and tool poses to identity and the omitted convention to
 changing the chain or body properties.
 
 This interface models fixed-base serial chains only. It does not yet
-provide inverse kinematics, a robotics Jacobian, joint limits,
-branching or closed-loop construction. Use the existing kernel interfaces for
+provide a public robotics Jacobian, branching or closed-loop construction.
+Use the existing kernel interfaces for
 more general mechanisms and see the [solver guide](../../kernel/solvers/README.md)
 for initialization, integration and reaction conventions.

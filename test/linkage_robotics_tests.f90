@@ -47,8 +47,143 @@ program linkage_robotics_tests
     call check_modified_convention()
     call check_spatial_chain(DH_STANDARD)
     call check_spatial_chain(DH_MODIFIED)
+    call check_inverse_kinematics(DH_STANDARD)
+    call check_inverse_kinematics(DH_MODIFIED)
+    call check_ik_limits()
+    call check_ik_special_cases()
     call finish_tests()
 contains
+    subroutine check_ik_special_cases()
+        type(dh_chain) :: chain
+        type(dh_link) :: links(4)
+        type(rigid_pose) :: target
+        type(rigid_pose), allocatable :: poses(:)
+        type(ik_result) :: answer
+        type(ik_options) :: options
+        type(force_element) :: stops(2)
+        real(real64) :: pi
+
+        pi = acos(-1.0d0)
+        call chain%initialize(links(:1))
+        target%orientation = quaternion(pi, [0.0d0,0.0d0,1.0d0])
+        answer = solve_ik(chain, target, [0.0d0])
+        if (answer%status /= SOLVE_SUCCESS) error stop "half turn IK failed"
+        target%orientation = quaternion(-target%orientation%to_array())
+        answer = solve_ik(chain, target, [0.0d0])
+        if (answer%status /= SOLVE_SUCCESS) error stop "negative half turn IK failed"
+
+        links(:3)%a = 1.0d0
+        call chain%initialize(links)
+        poses = chain%forward([0.5d0,-0.4d0,0.2d0,0.1d0])
+        options%position_only = .true.
+        answer = solve_ik(chain, poses(5), [0.1d0,0.0d0,-0.1d0,0.0d0], options)
+        if (answer%status /= SOLVE_SUCCESS) error stop "redundant position IK failed"
+        stops(1) = force_element(hinge=1, &
+            law=compliant_stop(limit=0.1d0, upper=.false.))
+        stops(2) = force_element(hinge=1, law=compliant_stop(limit=-0.1d0))
+        answer = solve_ik(chain, poses(5), [0.0d0,0.0d0,0.0d0,0.0d0], options, stops)
+        if (answer%status /= SOLVE_INVALID_INPUT) error stop "conflicting IK bounds accepted"
+
+        links(1)%a = 1.0d0
+        links(2)%a = 0.5d0
+        call chain%initialize(links(:2))
+        stops(1) = force_element(hinge=1, &
+            law=compliant_stop(limit=-1.0d0, stiffness=1000.0d0, upper=.false.))
+        stops(2) = force_element(hinge=1, &
+            law=compliant_stop(limit=1.0d0, stiffness=1000.0d0))
+        poses = chain%forward([0.3d0,-0.5d0])
+        answer = solve_ik(chain, poses(3), [0.0d0,0.0d0], options, stops)
+        if (answer%status /= SOLVE_SUCCESS) error stop "documented IK example failed"
+        stops(1) = force_element(hinge=1, &
+            law=compliant_stop(limit=0.3d0, upper=.false.))
+        stops(2) = force_element(hinge=1, law=compliant_stop(limit=0.3d0))
+        answer = solve_ik(chain, poses(3), [0.3d0,0.0d0], options, stops)
+        if (answer%status /= SOLVE_SUCCESS) error stop "fixed joint bound IK failed"
+        if (answer%coordinates(1) /= 0.3d0) error stop "fixed joint bound moved"
+        stops(1) = force_element(joint_id=1, law=compliant_stop())
+        answer = solve_ik(chain, poses(3), [0.0d0,0.0d0], options, stops)
+        if (answer%status /= SOLVE_INVALID_INPUT) error stop "wrong stop mount accepted"
+    end subroutine
+
+    subroutine check_inverse_kinematics(convention)
+        integer, intent(in) :: convention
+        type(dh_chain) :: chain
+        type(dh_link) :: links(3)
+        type(rigid_pose) :: base, tool, target
+        type(rigid_pose), allocatable :: poses(:)
+        type(ik_result) :: answer, negative
+        type(ik_options) :: options
+        real(real64) :: q(3)
+
+        links(1) = dh_link(0.7d0, 0.4d0, 0.3d0, -0.2d0, revolute_joint)
+        links(2) = dh_link(-0.2d0, -0.6d0, 0.5d0, 0.3d0, prismatic_joint)
+        links(3) = dh_link(0.4d0, 0.2d0, -0.1d0, 0.15d0, revolute_joint)
+        base = rigid_pose([0.4d0,-0.5d0,0.6d0], quaternion(0.3d0,[0.0d0,1.0d0,0.0d0]))
+        tool = rigid_pose([0.1d0,0.2d0,-0.3d0], quaternion(-0.25d0,[1.0d0,0.0d0,0.0d0]))
+        q = [0.35d0, -0.12d0, -0.4d0]
+        call chain%initialize(links, base, tool, convention)
+        poses = chain%forward(q)
+        target = poses(4)
+        answer = solve_ik(chain, target, [0.1d0, 0.0d0, -0.1d0])
+        if (answer%status /= SOLVE_SUCCESS) error stop "full pose IK failed"
+        if (answer%position_error > 1.0d-8 .or. answer%orientation_error > 1.0d-8) &
+            error stop "full pose IK tolerance"
+        target%orientation = quaternion(-target%orientation%to_array())
+        negative = solve_ik(chain, target, [0.1d0, 0.0d0, -0.1d0])
+        if (negative%status /= SOLVE_SUCCESS) error stop "quaternion sign IK failed"
+        call check_close("quaternion sign IK", answer%coordinates, negative%coordinates)
+        options%position_only = .true.
+        answer = solve_ik(chain, target, [0.1d0, 0.0d0, -0.1d0], options)
+        if (answer%status /= SOLVE_SUCCESS) error stop "position IK failed"
+        target%position = [100.0d0, 100.0d0, 100.0d0]
+        answer = solve_ik(chain, target, q, options)
+        if (answer%status == SOLVE_SUCCESS) error stop "unreachable IK succeeded"
+    end subroutine
+
+    subroutine check_ik_limits()
+        type(dh_chain) :: chain
+        type(dh_link) :: links(2)
+        type(rigid_pose) :: target
+        type(rigid_pose), allocatable :: poses(:)
+        type(ik_result) :: answer
+        type(ik_options) :: options
+        type(force_element) :: stops(3)
+
+        links(1)%a = 1.0d0
+        links(2)%a = 1.0d0
+        call chain%initialize(links)
+        poses = chain%forward([0.7d0,-0.4d0])
+        target = poses(3)
+        stops(1) = force_element(hinge=1, &
+            law=compliant_stop(limit=0.4d0, stiffness=10.0d0))
+        stops(2) = force_element(hinge=1, &
+            law=compliant_stop(limit=-0.5d0, stiffness=10.0d0, upper=.false.))
+        stops(3) = force_element(hinge=2, law=linear_spring(stiffness=1.0d0))
+        answer = solve_ik(chain, target, [0.5d0,0.0d0], elements=stops)
+        if (answer%status /= SOLVE_INVALID_INPUT .or. allocated(answer%coordinates)) &
+            error stop "invalid IK seed accepted"
+        answer = solve_ik(chain, target, [0.0d0,0.0d0], elements=stops)
+        if (answer%status == SOLVE_SUCCESS) error stop "IK violated stop"
+        if (answer%coordinates(1) > 0.4d0 .or. answer%coordinates(1) < -0.5d0) &
+            error stop "IK iterate outside stop"
+        poses = chain%forward([0.3d0,-0.4d0])
+        answer = solve_ik(chain, poses(3), [0.4d0,0.0d0], elements=stops)
+        if (answer%status /= SOLVE_SUCCESS) error stop "bounded IK failed"
+
+        links(2)%kind = prismatic_joint
+        call chain%initialize(links)
+        stops(1) = force_element(joint_id=2, law=compliant_stop(limit=0.2d0, stiffness=5.0d0))
+        stops(2) = force_element(joint_id=2, &
+            law=compliant_stop(limit=-0.1d0, stiffness=5.0d0, upper=.false.))
+        poses = chain%forward([0.2d0,0.15d0])
+        answer = solve_ik(chain, poses(3), [0.0d0,0.0d0], elements=stops)
+        if (answer%status /= SOLVE_SUCCESS) error stop "prismatic bounded IK failed"
+        if (answer%coordinates(2) > 0.2d0) error stop "prismatic limit violated"
+        options%position_only = .true.
+        answer = solve_ik(chain, poses(3), [0.0d0,0.0d0], options, stops)
+        if (answer%status /= SOLVE_SUCCESS) error stop "position bounded IK failed"
+    end subroutine
+
     subroutine check_planar_forward()
         type(dh_chain) :: chain
         type(dh_link) :: links(2)

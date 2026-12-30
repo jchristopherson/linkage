@@ -45,11 +45,25 @@ module linkage_dh
     contains
         procedure :: initialize => dh_initialize
         procedure :: count => dh_count
+        procedure :: get_link => dh_get_link
         procedure :: forward => dh_forward
         procedure :: build_mechanism => dh_build_mechanism
     end type
 
 contains
+    function dh_get_link(this, index) result(link)
+        !! Return a copy of one DH row; an invalid index causes error stop.
+        class(dh_chain), intent(in) :: this
+            !! Initialized chain.
+        integer, intent(in) :: index
+            !! One-based row index.
+        type(dh_link) :: link
+            !! Copied row.
+
+        if (index < 1 .or. index > this%count()) error stop "DH chain: invalid row"
+        link = this%links(index)
+    end function
+
     subroutine dh_initialize(this, links, base, tool, convention)
         !! Replace the chain. Angles are radians; lengths use consistent units.
         !! Empty rows, invalid joint kinds, nonfinite parameters or invalid
