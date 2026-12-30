@@ -105,7 +105,8 @@ program linkage_elements_tests
     !! Exercise mounted laws, prescribed motions and recovered efforts.
     use iso_fortran_env, only : real64
     use linkage
-    use diffeq, only : kennedy_carpenter_4, ggl_container, ode_callback_error
+    use diffeq, only : kennedy_carpenter_4, rosenbrock, ode_integrator, &
+        ode_results, ggl_container, ode_callback_error
     use test_support, only : check_close, finish_tests
     use custom_element_test_laws, only : cubic_law, analytic_cubic_law, &
         unknown_energy_law
@@ -119,7 +120,13 @@ program linkage_elements_tests
 
     call get_command_argument(1, argument)
     if (argument == "unknown_energy") call check_unknown_energy()
+    if (argument == "invalid_stop") call check_invalid_stop()
+    if (argument == "invalid_stop_mount") call check_invalid_stop_mount()
+    if (argument == "invalid_stop_angle") call check_invalid_stop_angle()
     call check_custom_laws()
+    call check_compliant_stops()
+    call check_slider_stop_coupling()
+    call check_stop_integration()
     call check_kinetic_without_potential()
     call check_axial()
     call check_free_motor()
@@ -128,6 +135,262 @@ program linkage_elements_tests
     call check_slider()
     call finish_tests()
 contains
+! ------------------------------------------------------------------------------
+    subroutine check_slider_stop_coupling()
+        type(rigid_body) :: bodies(2)
+        type(force_element) :: element(1)
+        type(mechanism) :: assembly
+        type(spatial_mechanism) :: space
+        real(real64) :: q(14), v(14), force(14), fp(14), fm(14), dv(14)
+        real(real64) :: jac(14,14)
+        real(real64), parameter :: step = 1.0d-6
+        integer :: i
+
+        bodies(1)%frames = [rigid_pose(0.3d0*x)]
+        bodies(2)%frames = [rigid_pose(0.3d0*x)]
+        element(1) = force_element(joint_id=1, &
+            law=compliant_stop(limit=-0.5d0,stiffness=100.0d0, &
+                damping=10.0d0,upper=.false.))
+        call assembly%initialize(bodies, [joint(prismatic_joint,1,2)], &
+            [rigid_pose ::], zero, element)
+        call space%initialize(assembly)
+        q = [zero, 1.0d0, zero, -0.6d0*z, 1.0d0, zero]
+        v = 0.0d0
+        v(3) = 0.1d0
+        v(10) = -0.4d0
+        call space%external_force(q, v, force, 0.0d0)
+        call check_close("slider stop endpoint forces", &
+            [force(:3),force(8:10)], [-15.0d0*z,15.0d0*z])
+        call space%velocity_jacobian(q, v, 0.0d0, jac)
+        do i = 1, 14
+            dv = 0.0d0
+            dv(i) = step
+            call space%external_force(q, v+dv, fp, 0.0d0)
+            call space%external_force(q, v-dv, fm, 0.0d0)
+            call check_close("slider stop velocity Jacobian", jac(:,i), &
+                (fp-fm)/(2*step), 1.0d-8)
+        end do
+    end subroutine
+
+! ------------------------------------------------------------------------------
+    subroutine check_invalid_stop()
+        type(compliant_stop) :: stop
+        stop%damping = -1.0d0
+        call stop%validate(.false.)
+        error stop "invalid stop accepted"
+    end subroutine
+
+! ------------------------------------------------------------------------------
+    subroutine check_invalid_stop_mount()
+        type(rigid_body) :: body(1)
+        type(force_element) :: element(1)
+        type(mechanism) :: assembly
+        body(1)%frames = [rigid_pose()]
+        element(1) = force_element(hinge=1, joint_id=1, law=compliant_stop())
+        call assembly%initialize(body, [joint(revolute_joint,0,1)], &
+            [rigid_pose()], zero, element)
+        error stop "conflicting stop mount accepted"
+    end subroutine
+
+! ------------------------------------------------------------------------------
+    subroutine check_invalid_stop_angle()
+        type(compliant_stop) :: stop
+        real(real64) :: effort
+        stop%limit = acos(-1.0d0)
+        effort = stop%effort(0.0d0, 0.0d0, 0.0d0, .true.)
+        error stop "invalid spatial stop angle accepted"
+    end subroutine
+
+! ------------------------------------------------------------------------------
+    subroutine check_stop_integration()
+        type(rigid_body) :: body(1)
+        type(force_element) :: element(1)
+        type(mechanism) :: assembly
+        type(planar_mechanism) :: plane
+        type(spatial_mechanism) :: space
+        type(ggl_container) :: dae
+        type(ode_callback_error) :: err
+        type(variational_integrator) :: vi
+        type(ode_results) :: raw
+        class(ode_integrator), allocatable :: solver
+        real(real64) :: grid(41), exact(41), exact_speed(41), initial(6), time, release
+        real(real64), allocatable :: state(:), matrix(:,:)
+        integer :: i, method, status
+
+        body(1)%frames = [rigid_pose()]
+        element(1) = force_element(hinge=1, &
+            law=compliant_stop(limit=0.1d0,stiffness=10000.0d0))
+        call assembly%initialize(body, [joint(revolute_joint,0,1)], &
+            [rigid_pose()], zero, element)
+        call plane%initialize(assembly)
+        release = 0.1d0 + acos(-1.0d0)/100.0d0
+        do i = 1, size(grid)
+            time = 0.005d0*(i-1)
+            grid(i) = time
+            if (time <= 0.1d0) then
+                exact(i) = time
+                exact_speed(i) = 1.0d0
+            else if (time < release) then
+                exact(i) = 0.1d0 + sin(100.0d0*(time-0.1d0))/100.0d0
+                exact_speed(i) = cos(100.0d0*(time-0.1d0))
+            else
+                exact(i) = 0.1d0 - (time-release)
+                exact_speed(i) = -1.0d0
+            end if
+        end do
+        initial = [zero,zero]
+        initial(6) = 1.0d0
+        do method = 1, 3
+            select case (method)
+            case (1)
+                allocate(kennedy_carpenter_4 :: solver)
+            case (2)
+                allocate(rosenbrock :: solver)
+            case (3)
+                vi%substeps = 10
+                call vi%solve(plane, grid, initial, status)
+                if (status /= VI_SUCCESS) error stop "stop variational solve"
+                raw = vi%get_ode_results()
+            end select
+            if (method < 3) then
+                call configure_planar_dae(plane, dae)
+                allocate(state(dae%get_state_count()), source=0.0d0)
+                state(:6) = initial
+                call dae%initialize_multipliers(0.0d0, state, args=plane, err=err)
+                if (err%error_flag /= 0) error stop "stop initial multipliers"
+                call solver%set_absolute_tolerance(1.0d-9)
+                call solver%set_relative_tolerance(1.0d-9)
+                call solver%set_maximum_step_size(0.002d0)
+                call solver%solve(dae, grid, state, args=plane, err=err)
+                if (err%error_flag /= 0) error stop "stop adaptive solve"
+                raw = solver%get_ode_results()
+                deallocate(state, solver)
+            end if
+            matrix = raw%to_matrix()
+            call check_close("undamped stop trajectory", matrix(:,4), exact, &
+                2.0d-5)
+            call check_close("undamped stop velocity", matrix(:,7), exact_speed, &
+                3.0d-4)
+            call check_close("undamped peak-phase stop torque", &
+                [plane%element_effort(1,grid(24),matrix(24,2:4),matrix(24,5:7))], &
+                [-100.0d0*sin(1.5d0)], 5.0d-4)
+        end do
+
+        element(1) = force_element(joint_id=1, &
+            law=compliant_stop(limit=0.1d0,stiffness=10000.0d0))
+        call assembly%initialize(body, [joint(prismatic_joint,0,1)], &
+            [rigid_pose()], zero, element)
+        call space%initialize(assembly)
+        call configure_spatial_dae(space, dae)
+        allocate(kennedy_carpenter_4 :: solver)
+        allocate(state(dae%get_state_count()), source=0.0d0)
+        state(4) = 1.0d0
+        state(10) = 1.0d0
+        call dae%initialize_multipliers(0.0d0, state, args=space, err=err)
+        if (err%error_flag /= 0) error stop "slider stop initial multipliers"
+        call solver%set_absolute_tolerance(1.0d-9)
+        call solver%set_relative_tolerance(1.0d-9)
+        call solver%set_maximum_step_size(0.002d0)
+        call solver%solve(dae, grid, state, args=space, err=err)
+        if (err%error_flag /= 0) error stop "slider stop adaptive solve"
+        raw = solver%get_ode_results()
+        matrix = raw%to_matrix()
+        call check_close("spatial slider stop trajectory", matrix(:,4), exact, &
+            2.0d-5)
+        call check_close("spatial slider stop velocity", matrix(:,11), exact_speed, &
+            3.0d-4)
+    end subroutine
+
+! ------------------------------------------------------------------------------
+    subroutine check_compliant_stops()
+        type(compliant_stop) :: upper, lower
+        type(rigid_body) :: body(1)
+        type(force_element) :: elements(2)
+        type(mechanism) :: assembly
+        type(planar_mechanism) :: plane
+        type(spatial_mechanism) :: space
+        type(quaternion) :: orientation
+        type(rigid_pose) :: ground
+        real(real64) :: q(7), v(7), force(7), jac(7,7), qp(3), vp(3), fp(3)
+        real(real64) :: rate, power
+        integer :: i
+
+        upper = compliant_stop(limit=0.5d0, stiffness=100.0d0, damping=10.0d0)
+        lower = compliant_stop(limit=-0.5d0, stiffness=100.0d0, &
+            damping=10.0d0, upper=.false.)
+        call upper%validate(.false.)
+        call lower%validate(.false.)
+        call check_close("stop free and onset", &
+            [upper%effort(0.0d0,0.4d0,1.0d0,.false.), &
+             upper%effort(0.0d0,0.5d0,1.0d0,.false.), &
+             upper%effort(0.0d0,0.500000001d0,1.0d0,.false.)], &
+            [0.0d0,0.0d0,-0.0000002d0], 1.0d-12)
+        call check_close("stop loading and rebound", &
+            [upper%effort(0.0d0,0.6d0,0.5d0,.false.), &
+             upper%effort(0.0d0,0.6d0,2.0d0,.false.), &
+             upper%effort(0.0d0,0.6d0,-2.0d0,.false.), &
+             lower%effort(0.0d0,-0.6d0,-0.5d0,.false.)], &
+            [-15.0d0,-20.0d0,0.0d0,15.0d0])
+        call check_close("stop potential and slopes", &
+            [upper%potential(0.0d0,0.6d0,.false.), &
+             upper%speed_slope(0.0d0,0.6d0,0.5d0,.false.), &
+             upper%speed_slope(0.0d0,0.6d0,2.0d0,.false.), &
+             lower%speed_slope(0.0d0,-0.6d0,-0.5d0,.false.)], &
+            [0.5d0,-10.0d0,0.0d0,-10.0d0])
+        do i = -4, 4
+            rate = real(i,real64)
+            power = upper%effort(0.0d0,0.6d0,rate,.false.)*rate + 10.0d0*rate
+            if (power > 1.0d-12) error stop "stop damping generated energy"
+            power = lower%effort(0.0d0,-0.6d0,rate,.false.)*rate - 10.0d0*rate
+            if (power > 1.0d-12) error stop "lower stop damping generated energy"
+        end do
+
+        body(1)%frames = [rigid_pose()]
+        elements(1) = force_element(hinge=1, law=upper)
+        elements(2) = force_element(hinge=1, law=lower)
+        call assembly%initialize(body, [joint(revolute_joint,0,1)], &
+            [rigid_pose()], zero, elements)
+        call plane%initialize(assembly)
+        qp = 0.6d0*z
+        vp = 0.5d0*z
+        call plane%applied_force(fp, qp, vp, 0.0d0)
+        call check_close("planar stop torque", fp, -15.0d0*z)
+        call check_close("planar stop energy", [plane%spring_energy(qp)], [0.5d0])
+        call space%initialize(assembly)
+        orientation = quaternion(0.6d0,z)
+        q = [zero, orientation%to_array()]
+        v = 0.0d0
+        v(4:7) = quaternion_rate(orientation, 0.5d0*z)
+        call check_close("spatial stop effort", &
+            [space%element_effort(1,0.0d0,q,v)], [-15.0d0])
+
+        elements(1) = force_element(joint_id=1, law=upper)
+        elements(2) = force_element(joint_id=1, law=lower)
+        call assembly%initialize(body, [joint(prismatic_joint,0,1)], &
+            [rigid_pose()], zero, elements)
+        call space%initialize(assembly)
+        q = [-0.6d0*z, 1.0d0, zero]
+        v = [-0.5d0*z, 0.0d0, zero]
+        call space%applied_force(q, v, force, 0.0d0)
+        call space%velocity_jacobian(q, v, 0.0d0, jac)
+        call check_close("signed slider stop force", force(:3), 15.0d0*z)
+        call check_close("signed slider stop energy and slope", &
+            [space%spring_energy(q),jac(3,3)], [0.5d0,-10.0d0])
+        q(3) = 0.6d0
+        v(3) = 0.5d0
+        call check_close("upper slider stop effort", &
+            [space%element_effort(1,0.0d0,q,v)], [-15.0d0])
+        orientation = quaternion(acos(0.0d0), y)
+        ground%orientation = orientation
+        call assembly%initialize(body, [joint(prismatic_joint,0,1)], &
+            [ground], zero, elements)
+        call space%initialize(assembly)
+        q = [-0.6d0*x, orientation%to_array()]
+        v = [-0.5d0*x, 0.0d0, zero]
+        call space%applied_force(q, v, force, 0.0d0)
+        call check_close("rotated slider stop force", force(:3), 15.0d0*x)
+    end subroutine
+
 ! ------------------------------------------------------------------------------
     subroutine check_custom_laws()
         !! Custom laws retain independent state and support both slope paths.

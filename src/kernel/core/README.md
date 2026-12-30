@@ -90,7 +90,8 @@ Pass `elements=` to `assembly%initialize` before reducing the model.
 Linear elements join two distinct bodies (including ground) through any
 two indexed frames. Their line of action runs between the frame origins;
 they need not follow a joint. Rotary elements take their frames and sign
-from a revolute joint. For example, with a second ground frame and a
+from a revolute joint. A `joint_id=` mount instead uses the signed axial
+coordinate of a prismatic joint. For example, with a second ground frame and a
 second frame on body 1:
 
 ```fortran
@@ -107,6 +108,7 @@ reduced model's `constraint_count()` for DAE sizing: it also includes
 [prescribed motion](../solvers/README.md#prescribed-motion). Reinitializing
 without elements removes them. The direct planar overload is for bare pins;
 use the shared assembly to include elements.
+For unilateral joint limits, see [compliant stops](../dynamics/README.md#compliant-joint-stops).
 
 ## Planar reduction
 

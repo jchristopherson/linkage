@@ -74,6 +74,62 @@ includes solver setup, initial multiplier recovery, integration and copying
 the result container. Model construction, reference runs, tuning, matrix
 conversion and checks are excluded. Operation profiling is off.
 
+## Joint-stop comparison
+
+The `joint_stop_benchmark` compares BDF, dense Rosenbrock, KC4 and the
+fixed-step variational solver on a unit-inertia planar rotor. It starts at
+zero angle with speed 1 rad/s and hits an upper stop at 0.1 rad. Four cases
+combine $k=10^4$ or $10^6$ N·m/rad with $c=0$ or $0.2\sqrt{kI}$, where
+$I=1$ kg·m². The latter is a damping coefficient, not a prescribed
+coefficient of restitution. Run the existing benchmark-enabled build:
+
+```powershell
+cmake --build build\performance --target joint_stop_benchmark
+$env:OMP_NUM_THREADS = "1"
+$env:MKL_NUM_THREADS = "1"
+& .\build\performance\benchmarks\joint_stop_benchmark.exe
+```
+
+The reference is KC4 with absolute and relative tolerances $10^{-11}$
+and maximum step $2.5\times10^{-5}$ s. It is checked against KC4 at twice
+that maximum step and against dense Rosenbrock at the reference settings;
+the benchmark stops if either sampled state difference exceeds $10^{-6}$.
+The undamped rotor also has an analytic trajectory covered by the element
+tests. This is not a proof of reference accuracy for other models.
+
+The adaptive comparisons use tolerances $10^{-6}$ and $10^{-9}$ with
+maximum step 0.002 s. The variational solver uses 1, 2, 4 and 8 substeps
+per output interval. All results are evaluated at 401 samples from 0 to
+0.2 s, spaced 0.0005 s apart. The program reports accepted and failed
+steps, elapsed time, maximum sampled angle, speed and effort differences
+from the reference, sampled penetration, sampled peak effort and its time,
+final mechanical energy, and maximum sampled position and velocity
+constraint residuals. The peak values and time are **sampled**, not true
+continuous maxima; reduce output spacing separately to assess that error.
+Elapsed times are single runs, not controlled performance measurements.
+
+For example, one single-threaded Windows run using gfortran 15.2.0,
+RelWithDebInfo and oneMKL produced these results for the stiffer, damped
+case ($k=10^6$, $c=200$). Errors are maximum absolute differences over
+the stated samples; the reference's sampled peak torque was about
+875.6 N·m and its final energy about 0.2878 J.
+
+| Method | Tolerance or substeps | Accepted steps | Sampled torque error (N·m) | Final energy (J) |
+| --- | ---: | ---: | ---: | ---: |
+| BDF | $10^{-6}$ | 175 | 0.070 | 0.2878 |
+| Rosenbrock | $10^{-6}$ | 141 | 0.0019 | 0.2878 |
+| KC4 | $10^{-6}$ | 122 | 0.140 | 0.2878 |
+| Variational | 1 | 400 | 58.37 | 0.3174 |
+| Variational | 8 | 3200 | 0.634 | 0.2881 |
+
+This example shows why constraint closure and successful steps alone do not
+establish impact accuracy. It does **not** rank the methods at equal
+accuracy or characterize spatial, closed-loop, multiple-stop or sustained
+contact problems. The variational method has no contact-aware refinement;
+its fixed step must resolve both free motion and the much shorter stop
+response. All integrators need convergence checks, including sensitivity
+to step settings and output sampling.
+
 ## Comparing BDF linear solvers
 
 `bdf` uses the same two planar releases and adds the 24-body planar and

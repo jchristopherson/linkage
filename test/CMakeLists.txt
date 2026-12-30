@@ -38,6 +38,15 @@ set_tests_properties(linkage.ground_moment PROPERTIES
 add_test(NAME linkage.unknown_potential COMMAND linkage_elements_tests unknown_energy)
 set_tests_properties(linkage.unknown_potential PROPERTIES
     PASS_REGULAR_EXPRESSION "element: potential energy unavailable")
+add_test(NAME linkage.invalid_stop COMMAND linkage_elements_tests invalid_stop)
+set_tests_properties(linkage.invalid_stop PROPERTIES
+    PASS_REGULAR_EXPRESSION "element: negative stop parameter")
+add_test(NAME linkage.invalid_stop_mount COMMAND linkage_elements_tests invalid_stop_mount)
+set_tests_properties(linkage.invalid_stop_mount PROPERTIES
+    PASS_REGULAR_EXPRESSION "element: conflicting joint mounts")
+add_test(NAME linkage.invalid_stop_angle COMMAND linkage_elements_tests invalid_stop_angle)
+set_tests_properties(linkage.invalid_stop_angle PROPERTIES
+    PASS_REGULAR_EXPRESSION "element: spatial stop outside principal angle")
 add_test(NAME linkage.dh_invalid_kind COMMAND linkage_robotics_tests kind)
 set_tests_properties(linkage.dh_invalid_kind PROPERTIES
     PASS_REGULAR_EXPRESSION "DH chain: invalid joint kind")

@@ -5,11 +5,11 @@ module linkage_elements
     !! maps a motor effort to body loads and defines a prescribed-motion row.
     use iso_fortran_env, only : real64
     use ieee_arithmetic, only : ieee_is_finite
-    use linkage_joints, only : joint, revolute_joint
+    use linkage_joints, only : joint, revolute_joint, prismatic_joint
     use linkage_constraint_rows, only : constraint_row, CONSTRAINT_MOTION
     use linkage_rigid_body, only : rigid_body, rigid_pose
     use linkage_spatial_joints, only : spatial_connection, frame_distance, &
-        hinge_twist
+        hinge_twist, joint_slide
     implicit none
     private
     public :: force_element
@@ -17,6 +17,7 @@ module linkage_elements
     public :: linear_spring
     public :: viscous_damper
     public :: effort_motor
+    public :: compliant_stop
     public :: motion_constraint
     public :: element_set
     public :: motor_command
@@ -113,13 +114,32 @@ module linkage_elements
         procedure :: validate => validate_motor
     end type
 
+    type, extends(force_law) :: compliant_stop
+        !! One unilateral linear stop with bounded viscous damping.
+        real(real64) :: limit = 0.0d0
+            !! Coordinate at first contact.
+        real(real64) :: stiffness = 0.0d0
+            !! Nonnegative spring stiffness.
+        real(real64) :: damping = 0.0d0
+            !! Nonnegative viscous damping coefficient.
+        logical :: upper = .true.
+            !! True for an upper bound; false for a lower bound.
+    contains
+        procedure :: effort => stop_effort
+        procedure :: speed_slope => stop_slope
+        procedure :: potential => stop_potential
+        procedure :: validate => validate_stop
+    end type
+
     type :: force_element
-        !! Owned scalar law and mount. Use a positive hinge ID for torsion,
-        !! otherwise supply frames on distinct bodies; body zero is ground.
+        !! Owned scalar law and mount. Use hinge for revolute rotation,
+        !! joint_id for prismatic translation, or frames on distinct bodies.
         integer :: hinge = 0
             !! Revolute joint index, or zero for a distance mount.
         integer :: body_a = 0, body_b = 0, frame_a = 1, frame_b = 1
             !! Body and attachment-frame indices for a distance mount.
+        integer :: joint_id = 0
+            !! Prismatic joint index for signed axial displacement.
         class(force_law), allocatable, private :: law
     contains
         procedure :: set_law
@@ -174,7 +194,7 @@ module linkage_elements
 contains
 ! ------------------------------------------------------------------------------
     function make_force_element(hinge, body_a, body_b, frame_a, frame_b, &
-        law) result(element)
+        law, joint_id) result(element)
         !! Construct an element. A law is required before initialization.
         integer, intent(in), optional :: hinge
             !! Revolute joint index; zero selects a distance mount.
@@ -188,6 +208,8 @@ contains
             !! Second attachment frame index.
         class(force_law), intent(in), optional :: law
             !! Law copied into the element.
+        integer, intent(in), optional :: joint_id
+            !! Prismatic joint index for a signed axial mount.
         type(force_element) :: element
             !! Constructed element.
 
@@ -196,6 +218,7 @@ contains
         if (present(body_b)) element%body_b = body_b
         if (present(frame_a)) element%frame_a = frame_a
         if (present(frame_b)) element%frame_b = frame_b
+        if (present(joint_id)) element%joint_id = joint_id
         if (present(law)) call element%set_law(law)
     end function
 
@@ -456,6 +479,95 @@ contains
     end subroutine
 
 ! ------------------------------------------------------------------------------
+    function stop_effort(this, t, position, speed, periodic) result(effort)
+        !! Return the repulsive stop effort with bounded damping.
+        class(compliant_stop), intent(in) :: this
+            !! Stop parameters.
+        real(real64), intent(in) :: t
+            !! Solver time.
+        real(real64), intent(in) :: position
+            !! Signed mounted coordinate.
+        real(real64), intent(in) :: speed
+            !! Coordinate rate.
+        logical, intent(in) :: periodic
+            !! True for a spatial hinge using a principal angle.
+        real(real64) :: effort, direction, penetration, elastic, damp
+
+        call check_stop_angle(this, periodic)
+        direction = merge(1.0d0, -1.0d0, this%upper)
+        penetration = max(0.0d0, direction*(position-this%limit))
+        elastic = this%stiffness*penetration
+        damp = max(-elastic, min(elastic, this%damping*direction*speed))
+        effort = -direction*(elastic+damp)
+    end function
+
+! ------------------------------------------------------------------------------
+    function stop_slope(this, t, position, speed, periodic) result(slope)
+        !! Return the speed derivative, choosing zero at saturation.
+        class(compliant_stop), intent(in) :: this
+            !! Stop parameters.
+        real(real64), intent(in) :: t
+            !! Solver time.
+        real(real64), intent(in) :: position
+            !! Signed mounted coordinate.
+        real(real64), intent(in) :: speed
+            !! Coordinate rate.
+        logical, intent(in) :: periodic
+            !! True for a spatial hinge using a principal angle.
+        real(real64) :: slope, direction, elastic
+
+        call check_stop_angle(this, periodic)
+        direction = merge(1.0d0, -1.0d0, this%upper)
+        elastic = this%stiffness*max(0.0d0, direction*(position-this%limit))
+        slope = 0.0d0
+        if (abs(this%damping*speed) < elastic) slope = -this%damping
+    end function
+
+! ------------------------------------------------------------------------------
+    function stop_potential(this, t, position, periodic) result(energy)
+        !! Return the stop's stored elastic energy.
+        class(compliant_stop), intent(in) :: this
+            !! Stop parameters.
+        real(real64), intent(in) :: t
+            !! Solver time.
+        real(real64), intent(in) :: position
+            !! Signed mounted coordinate.
+        logical, intent(in) :: periodic
+            !! True for a spatial hinge using a principal angle.
+        real(real64) :: energy, direction, penetration
+
+        call check_stop_angle(this, periodic)
+        direction = merge(1.0d0, -1.0d0, this%upper)
+        penetration = max(0.0d0, direction*(position-this%limit))
+        energy = 0.5d0*this%stiffness*penetration**2
+    end function
+
+! ------------------------------------------------------------------------------
+    subroutine validate_stop(this, is_length)
+        !! Reject nonfinite values or negative stiffness and damping.
+        class(compliant_stop), intent(in) :: this
+            !! Stop parameters.
+        logical, intent(in) :: is_length
+            !! True for an unsigned frame-distance mount.
+        if (.not.all(ieee_is_finite([this%limit,this%stiffness,this%damping]))) &
+            error stop "element: nonfinite stop"
+        if (this%stiffness < 0.0d0 .or. this%damping < 0.0d0) &
+            error stop "element: negative stop parameter"
+    end subroutine
+
+! ------------------------------------------------------------------------------
+    subroutine check_stop_angle(this, periodic)
+        !! Reject spatial hinge limits outside the principal branch.
+        class(compliant_stop), intent(in) :: this
+            !! Stop parameters.
+        logical, intent(in) :: periodic
+            !! True for a spatial hinge using a principal angle.
+        real(real64), parameter :: pi = acos(-1.0d0)
+        if (periodic .and. abs(this%limit) >= pi) &
+            error stop "element: spatial stop outside principal angle"
+    end subroutine
+
+! ------------------------------------------------------------------------------
     subroutine compile_elements(this, laws, motions, bodies, ground, joints, &
         rows)
         !! Validate mounts and cache offsets relative to each mass center.
@@ -505,8 +617,21 @@ contains
         this%rows = m
         do i = 1, n+m
             associate (a => this%items(i)%element, c => this%items(i)%link)
-                if (allocated(a%law)) call a%law%validate(a%hinge == 0)
-                if (a%hinge == 0) then
+                if (allocated(a%law)) &
+                    call a%law%validate(a%hinge == 0 .and. a%joint_id == 0)
+                if (a%hinge /= 0 .and. a%joint_id /= 0) &
+                    error stop "element: conflicting joint mounts"
+                if (a%joint_id /= 0) then
+                    if (a%body_a /= 0 .or. a%body_b /= 0 .or. &
+                        a%frame_a /= 1 .or. a%frame_b /= 1) &
+                        error stop "element: joint defines its own frames"
+                    if (a%joint_id < 1 .or. a%joint_id > size(joints)) &
+                        error stop "element: invalid joint index"
+                    c%edge = joints(a%joint_id)
+                    if (c%edge%kind /= prismatic_joint) &
+                        error stop "element: expected prismatic joint"
+                    c%measure = joint_slide
+                else if (a%hinge == 0) then
                     if (min(a%body_a,a%body_b) < 0 .or. &
                         max(a%body_a,a%body_b) > size(bodies) .or. &
                         a%body_a == a%body_b) error stop "element: bodies"
@@ -874,7 +999,7 @@ contains
             if (item%row > 0) return
             speed = dot_product(grad,v)
             load = item%element%law%effort(t, x, speed, &
-                this%stride == 7 .and. item%element%hinge > 0)
+                this%stride == 7 .and. item%link%measure == hinge_twist)
         end associate
         if (.not.ieee_is_finite(load)) error stop "nonfinite element effort"
     end function
@@ -931,7 +1056,8 @@ contains
                 call measure(this, i, q, x, grad)
                 speed = dot_product(grad, v)
                 slope = a%law%speed_slope(t, x, speed, &
-                    this%stride == 7 .and. a%hinge > 0)
+                    this%stride == 7 .and. &
+                    this%items(i)%link%measure == hinge_twist)
             end associate
             if (.not.ieee_is_finite(slope)) error stop "nonfinite element slope"
             do j = 1, size(q)
@@ -961,7 +1087,8 @@ contains
             associate (a => this%items(i)%element)
                 call measure(this, i, q, x, grad)
                 value = a%law%potential(time, x, &
-                    this%stride == 7 .and. a%hinge > 0)
+                    this%stride == 7 .and. &
+                    this%items(i)%link%measure == hinge_twist)
                 if (.not.ieee_is_finite(value)) error stop "nonfinite potential"
                 u = u + value
                 if (.not.ieee_is_finite(u)) &

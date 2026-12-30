@@ -15,8 +15,9 @@ module linkage_spatial_joints
     public :: spatial_connection
     public :: frame_distance
     public :: hinge_twist
+    public :: joint_slide
 
-    integer, parameter :: frame_distance = 1, hinge_twist = 2
+    integer, parameter :: frame_distance = 1, hinge_twist = 2, joint_slide = 3
 
     type :: spatial_connection
         !! Compiled joint with attachment offsets relative to mass centers.
@@ -292,6 +293,10 @@ contains
             return
         end if
         delta = rotate_vector(p, delta)
+        if (this%measure == joint_slide) then
+            g(1) = -delta(3)
+            return
+        end if
         select case (this%edge%kind)
         case (fixed_joint)
             g = [delta, relative(2:4)]

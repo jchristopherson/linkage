@@ -590,6 +590,29 @@ program spring_rotor
 end program
 ```
 
+### Compliant stops
+
+All current solvers accept [compliant stops](../dynamics/README.md#compliant-joint-stops).
+KC4 and dense Rosenbrock are reasonable methods to try for short, stiff
+transients alongside BDF, but no one is guaranteed to resolve an impact at
+the requested tolerances. Set and refine a maximum step appropriate to the
+stop, and compare penetration, rebound, load and output sampling. A smooth
+trajectory or small joint residual does not establish peak-load accuracy.
+Spatial Rosenbrock requires the dense path described in the main README.
+
+The fixed-step variational method remains available; it has no contact-aware
+substepping, interpolation, adaptive retry or event detection. Its planar
+position update is velocity Verlet with constraints, so implicit damping
+does not remove stiffness-related step limits. A stop may operate on a much
+shorter timescale than free motion; resolving it with a globally fixed step
+can be expensive. Compare runs with increasing `substeps`, including stop
+efforts and energy, and sample densely enough to observe peaks. Neither
+successful Newton convergence nor small constraint errors establish impact
+accuracy. Local contact-aware refinement is a possible future study, not a
+current feature or a claim of preserved fixed-step geometric behavior.
+See the [stop benchmark](../../../benchmarks/README.md#joint-stop-comparison)
+for a limited comparison; it is not a general solver ranking.
+
 ### Choosing the grid
 
 Use at least two strictly increasing, uniformly spaced output times.

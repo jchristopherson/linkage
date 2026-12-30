@@ -13,12 +13,14 @@ f_{\mathrm{motor}} = m + C(t,x,v).
 $$
 
 Here $k$ is `stiffness`, $x_0$ is `rest`, $c$ is `damping`, $m$ is
-`motor`, and $C$ is `command`. The position $x$ is the frame separation or
-revolute angle, and $v$ is its rate. Place separate elements on the same mount to combine laws and
-recover each contribution independently.
-Positive linear effort pushes the frames apart; positive torque rotates B
-relative to A around A's local z axis. With SI inputs, the outputs are N
-and N·m respectively. Use radians for angles.
+`motor`, and $C$ is `command`. The position $x$ is the frame separation,
+signed prismatic translation or revolute angle, and $v$ is its rate. Place
+separate elements on the same mount to combine laws and recover each
+contribution independently. Positive effort increases the mounted
+coordinate: it pushes distance-mounted frames apart, translates B along A's
+local z axis at a prismatic joint, or rotates B about that axis at a
+revolute joint. With SI inputs, outputs are N and N·m respectively. Use
+radians for angles.
 
 ```fortran
 type(force_element) :: elements(3)
@@ -50,13 +52,68 @@ commands. Keep callbacks and their enclosing data alive and unchanged for
 the lifetime of the model and results. Nonfinite outputs are invalid.
 
 The element gradient maps effort into generalized forces by virtual work,
-including the moments from offset frames. Linear mounts must remain separated;
-coincident origins have no defined line of action. Planar torsion retains
+including the moments from offset frames. Frame-distance mounts must remain
+separated; coincident origins have no defined line of action. Planar torsion retains
 full turns. Spatial commands receive the principal joint angle, and spatial
 springs use the shortest angular difference from rest. Avoid passing through
 the half-turn ambiguity with a loaded spatial spring. Stiffness, damping
 and natural lengths must be nonnegative. Elastic energy is $\frac12 k(x-x_0)^2$
 using the same deflection as the force law.
+
+### Compliant joint stops
+
+`compliant_stop` is a one-sided stop. Mount one element for each enabled
+side, using `hinge=` for a revolute joint or `joint_id=` for the signed
+translation of a prismatic joint. The latter is attachment B's
+displacement along attachment A's local z axis, not the unsigned distance
+between the frames. Prismatic joints are supported by the spatial model;
+the planar reduction supports revolute joints only.
+
+```fortran
+type(force_element) :: limits(2)
+
+limits(1) = force_element(hinge=1, &
+    law=compliant_stop(limit=-0.5d0, stiffness=1000.0d0, &
+        damping=10.0d0, upper=.false.))
+limits(2) = force_element(hinge=1, &
+    law=compliant_stop(limit=0.8d0, stiffness=2000.0d0, damping=15.0d0))
+! For a prismatic joint, replace hinge=1 with joint_id=1 on both elements.
+```
+
+For either side let $s=+1$ for an upper stop and $s=-1$ for a lower
+stop, $x=\max(0,s(q-q_{\rm limit}))$, and $u=s\dot q$. The signed effort
+and stored elastic energy are
+
+$$
+f=-s\left(kx+\operatorname{clip}(cu,-kx,kx)\right), \qquad
+U=\tfrac12 kx^2.
+$$
+
+The bounded damping is dissipative, gives zero force at engagement, and
+prevents the stop from pulling the joint. The force is continuous at
+engagement, but its derivatives have corners at activation and damping
+saturation. During fast rebound the force can reach zero while $x>0$.
+Stiffness and damping must be finite and nonnegative; the limit must be
+finite. Stiffness zero produces no stop force. The velocity derivative is
+provided analytically, with zero used at the saturation corner.
+Each side's `element_effort` is reported separately from the ideal bearing
+reaction. These stops do not constrain motion: penetration and peak loads
+depend on the model, integration and impact speed.
+
+Planar revolute stops use the unwrapped angle. Spatial revolute stops use
+the principal angle in $[-\pi,\pi]$, and their limits must lie strictly
+inside that interval. **Do not cross the principal-angle cut** when a
+spatial revolute stop is enabled: the coordinate jumps and the stop force
+can change abruptly, even if the stop was inactive before the crossing.
+Spatial multi-turn stops are not supported. Start with a consistent initial
+state and do not prescribe a motion that is intended to obey a stop: a
+prescribed motion overrides dynamics and can drive through it.
+
+Stiff stops introduce short timescales. Neither tighter adaptive tolerances
+nor fixed-step convergence by themselves prove that peak impact loads were
+resolved. Check smaller steps, output spacing, penetration, force and
+rebound; see [joint-stop solver guidance](../solvers/README.md#compliant-stops)
+and the [comparison benchmark](../../../benchmarks/README.md#joint-stop-comparison).
 
 Use a separate [motion profile](../solvers/README.md#prescribed-motion)
 when displacement, rather than effort, is known. Prescribed motions are

@@ -57,9 +57,10 @@ rotation; prescribe rotation to calculate the required torque.
 | Input | How to define it |
 | --- | --- |
 | Gravity | Supply a world acceleration vector, e.g. `[0.0d0,-9.81d0,0.0d0]`. |
-| Linear spring, damper or motor | Connect two attachment frames on different bodies, including ground. Force acts along the line between their origins. |
+| Linear spring, damper or motor | Connect two attachment frames, or mount on a prismatic joint with `joint_id`. |
 | Torsional spring, damper or rotary motor | Set `hinge` to the index of a revolute joint. Torque acts about its local z axis. |
 | Constant or controlled effort | Use an `effort_motor` law; set its `command(t,position,speed)` callback for a time history or feedback law. |
+| Compliant joint stops | Attach a `compliant_stop` to a revolute or prismatic joint, with separate elements for the lower and upper stops. |
 | Prescribed motion | Supply a `motion_constraint` with a `profile` returning `[position,speed,acceleration]` for a frame separation or revolute angle. |
 
 Use separate elements on the same mount for spring, damper and motor terms.
@@ -67,6 +68,11 @@ The [force law and feedback example](src/kernel/dynamics/README.md#force-element
 and [prescribed drive example](src/kernel/solvers/README.md#prescribed-motion)
 show both approaches. The [compliant arm](#two-link-arm-with-a-driven-shoulder-and-a-spring-damped-elbow)
 uses a smooth quintic move followed by a hold.
+
+Joint stops have finite stiffness and damping, so penetration is expected;
+they are not hard constraints. Spatial revolute stops use a principal-angle
+branch and cannot track multiple turns. See
+[stop definitions and limitations](src/kernel/dynamics/README.md#compliant-joint-stops).
 
 ## Your first simulation
 
@@ -293,6 +299,17 @@ DIFFEQ methods. The last uses a fixed step chosen by the user.
 | `kennedy_carpenter_4` | Fourth-order, diagonally implicit Runge–Kutta | A good choice for short transients or simulations that restart frequently. It needs no multistep history. The [compliant arm](examples/compliant_arm.f90) uses it to capture braking and elbow oscillations. |
 | `kennedy_carpenter_5` | Fifth-order, diagonally implicit Runge–Kutta | Try this for smooth motion at tight tolerances. It uses more stages than the fourth-order method, so compare cost at the accuracy you need. |
 | `variational_integrator` | Second-order, fixed-step constrained integration | Choose this for long, lightly damped or conservative motion when you want to study energy and momentum over many cycles. Resolve the fastest motion with a sufficiently small step and check for accumulated phase error. |
+
+**Joint stops:** KC4 and dense Rosenbrock are worth comparing with BDF for
+short stop transients; select tolerances and maximum steps by convergence,
+not by solver name. The fixed-step variational solver also supports stops,
+but a stiff stop can require far smaller steps than free motion. It does not
+automatically detect contact or refine steps, and its implicit damping does
+not make the elastic position update unconditionally stable. Compare
+penetration, rebound and stop loads under refinement and use sufficiently
+dense output: sampled peaks can miss the true peak. Our
+[four-case stop comparison](benchmarks/README.md#joint-stop-comparison)
+is illustrative, not evidence of general solver superiority.
 
 ### Setting up and checking a solve
 
