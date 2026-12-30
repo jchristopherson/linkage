@@ -37,6 +37,9 @@ connecting bodies to each other or to ground. The model identifies joints
 that close loops. A closed graph does not guarantee independent equations:
 avoid redundant constraints and check for singular configurations.
 
+- **Robotics:** Describe a fixed-base serial chain with
+  [standard Denavit-Hartenberg parameters](src/application/robotics/README.md),
+  compute tool poses, and build a physical mechanism for dynamics.
 - **Planar (2D):** Motion is in the xy plane with revolute pins about z.
   Use this reduction for pin-jointed mechanisms such as four-bars. It
   supports both position closure and time integration.
@@ -113,7 +116,7 @@ end program
 The first line prints times `0.0, 0.5, 1.0` seconds. The second prints
 angles of approximately `1.0000, 0.5403, -0.4161` radians. The negative
 angle means the rotor has swung past equilibrium. The exact angle here
-is `cos(2*t)`. `solve_linkage` uses adaptive BDF by default. It checks
+is $\cos(2t)$. `solve_linkage` uses adaptive BDF by default. It checks
 the initial state and computes the required multipliers. For fixed-step
 variational integration and additional options, see the
 [simple solver guide](src/solvers/README.md#simple-solver-and-joint-space-initialization).
@@ -388,7 +391,7 @@ pairs (1, 2), (3, 4), and (5, 6). Actuator numbers match the plots.
 
 ![Stewart platform attachment layout and initial geometry](examples/images/stewart_platform.svg)
 
-Each actuator follows `L(t) = L0 + 0.01*(1 - cos(2*pi*f*t))` m, with
+Each actuator follows $L(t) = L_0 + 0.01(1 - \cos(2\pi f t))$ m, with
 frequencies of 0.11, 0.14, 0.18, 0.22, 0.26 and 0.30 Hz, respectively.
 The profiles start at rest and have a 20 mm peak-to-peak stroke. Over
 20 seconds they produce motion in all six coordinates. The example checks
@@ -457,9 +460,9 @@ passes through the bottom twice per cycle, so the force peaks twice.
 #### Where the solutions differ
 
 Both histories expose the same queries. For example, the signed angle
-difference in degrees is
-`(vi_history%joint_angle(1) - bdf_history%joint_angle(1))*180/pi`.
-The example checks that the stored times match before subtracting.
+difference in degrees is $(\theta_{\mathrm{VI}}-\theta_{\mathrm{BDF}})180/\pi$,
+using `joint_angle(1)` from each history. The example checks that the stored
+times match before subtracting.
 
 ![Variational minus BDF at matching times for angle, angular velocity and vertical pivot force](examples/images/solver_differences.png)
 
@@ -471,16 +474,16 @@ leaves the rod free to rotate. Two solutions can satisfy the pin constraints
 and still reach the bottom at slightly different times.
 
 The BDF run uses DIFFEQ's stabilized index-1 formulation inspired by
-Gear–Gupta–Leimkuhler (GGL). For this fixed pivot, let `g(q)` be the
-two-component pin separation, `G` its coordinate Jacobian, and `v` the
+Gear–Gupta–Leimkuhler (GGL). For this fixed pivot, let $g(q)$ be the
+two-component pin separation, $G$ its coordinate Jacobian, and $v$ the
 physical velocity vector. Rather than projecting each output sample onto
-`g = 0` and `Gv = 0`, this formulation imposes evolution equations for
+$g = 0$ and $Gv = 0$, this formulation imposes evolution equations for
 the residuals:
 
-```text
-d(g)/dt  = -alpha * g
-d(Gv)/dt = -beta  * Gv
-```
+$$
+\frac{d g}{dt} = -\alpha g, \qquad
+\frac{d(Gv)}{dt} = -\beta Gv.
+$$
 
 With positive gains, these equations damp **constraint violations**, not
 the pendulum's physical swing. Consistent initial data stay consistent in
@@ -551,9 +554,9 @@ holds that angle for three seconds. The elbow has no motor.
 
 ![Top view of the arm showing the fixed shoulder, relative elbow angle, spring and damper, tool point, and dashed starting position](examples/images/arm_layout.svg)
 
-The shoulder angle θ₁ is measured from +x. The elbow angle θ₂ is measured
+The shoulder angle $\theta_1$ is measured from +x. The elbow angle $\theta_2$ is measured
 from the extension of the first link, so the second link points along
-θ₁ + θ₂. Counterclockwise rotation is positive. The spring is relaxed when
+$\theta_1 + \theta_2$. Counterclockwise rotation is positive. The spring is relaxed when
 the links are straight, and the damper resists their relative rotation.
 
 The `sweep` callback supplies the shoulder angle, speed and acceleration.

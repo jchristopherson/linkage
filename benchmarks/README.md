@@ -49,7 +49,7 @@ uses every thread. Keep diagnostic logging off during timed runs.
 ## Comparing integrators
 
 `integrators` uses eight unit-mass, unit-inertia planar bodies with 1 m
-between pins. Link `i` starts at `0.7*(i-1)` radians from horizontal,
+between pins. Link $i$ starts at $0.7(i-1)$ radians from horizontal,
 encoded in its mounts. Pin the first link to ground. Attach the other
 seven to its tip for the wide hub, or each to its predecessor for the
 narrow chain. Release from rest under gravity of 9.81 m/s² along negative
@@ -59,7 +59,8 @@ Each solver returns times `0, 0.02, ..., 0.10` s. The reference uses
 256 variational substeps per interval. A 128-substep run must agree to
 within `1e-7`. This checks refinement, not agreement with an exact
 solution. For every sample and every component of `[q,v,lambda,mu]`,
-compute `abs(value-reference)/max(1,abs(reference))`. The maximum must
+compute $\lvert\mathrm{value}-\mathrm{reference}\rvert /
+\max(1,\lvert\mathrm{reference}\rvert)$. The maximum must
 not exceed `1e-5`. The unit floor uses the numerical SI values to avoid
 dividing by near-zero quantities. This checks instantaneous multipliers
 as well as motion, not accuracy between samples.
@@ -94,7 +95,7 @@ either against `dense` measures the whole sparse path, not LU alone.
 ## Variational workload and checks
 
 Unit-mass bodies with identity inertia start at rest with alternating
-half-link offsets `(0.5, +/-0.25, 0)` m. The first end is fixed to ground
+half-link offsets $(0.5, \pm 0.25, 0)$ m. The first end is fixed to ground
 by a revolute (2D) or spherical (3D) joint. Loop cases also pin the far
 end. The zigzag avoids starting at a straight, singular closed pose.
 Gravity is 9.81 m/s² along negative y (2D) or negative z (3D).

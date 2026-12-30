@@ -25,5 +25,6 @@ module linkage
     use linkage_nonlin_solvers
     use linkage_simple_solver
     use linkage_constraint_analysis
+    use linkage_dh
     use nonlin_types, only : iteration_behavior, convergence_history
 end module

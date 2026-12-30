@@ -5,6 +5,7 @@ add_subdirectory(application)
 set(dir ${CMAKE_CURRENT_SOURCE_DIR})
 set(LINKAGE_SOURCES
     ${LINKAGE_KERNEL_SOURCES}
+    ${LINKAGE_APPLICATION_SOURCES}
     ${dir}/linkage.f90
 )
 

@@ -95,8 +95,8 @@ in the xy plane with rotation and angular velocity about world +z.
 Bases select the initial state; they do not anchor the bodies during the
 subsequent simulation. Multiple disconnected components need separate bases.
 
-With `B` floating bases, normally provide `n-m-3*B` independent planar
-coordinates or `n-m-6*B` independent spatial coordinates, where `n` and `m`
+With $B$ floating bases, normally provide $n-m-3B$ independent planar
+coordinates or $n-m-6B$ independent spatial coordinates, where $n$ and $m$
 are the analysis model's coordinate and constraint counts. This count assumes
 that model, base, and selected-coordinate equations are independent. If, for
 example, a prescribed linear motion constrains a base degree of freedom, more
@@ -110,7 +110,7 @@ spatial model to integrate a free body.
 The guesses on the spanning forest select the assembly branch; guesses on
 closing edges are not used to form that seed. Selected coordinates may
 nevertheless belong to closing joints. Spatial rotational values are
-compared modulo `2*pi`. For a spherical joint, the guess also selects the
+compared modulo $2\pi$. For a spherical joint, the guess also selects the
 intrinsic z-y-x Euler branch; a pitch of ±π/2 is singular. The initializer
 reports `SOLVE_SINGULAR` for a singular coordinate chart or solve and
 `SOLVE_DISCONNECTED` for a component without a base. Joint-coordinate and
@@ -191,8 +191,8 @@ augmented Jacobian unless a complete Jacobian is supplied.
 ## Spatial dynamics
 
 `configure_spatial_dae` uses the same GGL interface with a state-dependent
-mass matrix. For `B` moving bodies and `C` joint rows, `n = 7 B` and
-`m = C + B + model%motion_count()`. The state is
+mass matrix. For $B$ moving bodies, $C$ joint rows and $P$ prescribed-motion
+rows (`model%motion_count()`), $n = 7B$ and $m = C+B+P$. The state is
 `[q(n), v(n), lambda(m), mu(m)]`. In `q`, each
 body contributes `[x_cm,y_cm,z_cm,w,x,y,z]`; in `v`, it contributes world
 linear velocity and four quaternion rates. Use unit initial quaternions.
@@ -445,10 +445,10 @@ must be repeatable at perturbed states. Internal differences are not
 individual integrator steps. DIFFEQ assembles the augmented CSR mass,
 including the changing quaternion inertia in spatial models.
 
-DIFFEQ passes `c*M-J` to the custom solver. It interleaves body coordinates
+DIFFEQ passes $cM-J$ to the custom solver. It interleaves body coordinates
 and rates, then the paired multipliers, in graph order. Each new matrix
-gets pivoted band LU when `3*w+1 < N` for its actual half-bandwidth `w`
-and augmented order `N`; otherwise it gets dense LU. Repeated solves use
+gets pivoted band LU when $3w+1 < N$ for its actual half-bandwidth $w$
+and augmented order $N$; otherwise it gets dense LU. Repeated solves use
 the retained factors and check the true residual in original order.
 Wide graphs can still pay for many RHS evaluations even with dense LU.
 Graph setup and the physical GGL calculations still use dense arrays.
@@ -462,10 +462,10 @@ Use the standard dense adapter for spatial Rosenbrock.
 
 Assign a `motion_constraint`'s `profile` to a function returning
 `[position, speed, acceleration]`
-at time `t`. Each profile adds one row `g = x(q) - target(t)` after the
+at time $t$. Each profile adds one row $g = x(q) - \operatorname{target}(t)$ after the
 joint and any quaternion norm rows, in motion input order. DIFFEQ uses the
 negative target speed and acceleration as the partial time derivatives.
-Choose initial conditions satisfying `g = 0` and `Gv + g_t = 0`.
+Choose initial conditions satisfying $g = 0$ and $Gv + g_t = 0$.
 The planar configuration solver accepts `t=` (default zero); it solves
 positions only. A spatial angle target can cross the principal angle cut:
 the residual compares the nearest equivalent rotation. Keep initial guesses
@@ -523,7 +523,7 @@ contains
 end program
 ```
 
-The actuator effort is `-lambda` for its row, not the kinematic multiplier
+The actuator effort is $-\lambda$ for its row, not the kinematic multiplier
 `mu` or a bearing reaction. For a linear actuator, replace the hinge mount
 with two [frame indices](../kernel/README.md#element-mounts) and supply a
 length profile. Do not prescribe a coordinate already fixed by other rows.
@@ -545,7 +545,7 @@ and the variational integrator on one model. Its
 compares pin constraint residuals with the timing of successive swings.
 
 This example releases a unit-inertia rotor from one radian with a torsional
-spring of 4 N·m/rad. The analytical angle is `cos(2*t)`. The solver stores
+spring of 4 N·m/rad. The analytical angle is $\cos(2t)$. The solver stores
 three samples but takes 40 integration steps. At one second the angle
 should be close to −0.416 rad and total energy close to 2 J.
 
@@ -620,7 +620,7 @@ replaces the constant rotational mass. Both use two Newton stages:
 1. Find the chord velocity and starting constraint impulse that give a
    closed pose at the next time, including all prescribed targets.
 2. Recover physical endpoint velocity and the ending impulse so that
-   `Gv + g_t = 0`. Damping and speed-dependent motor loads are evaluated
+   $Gv + g_t = 0$. Damping and speed-dependent motor loads are evaluated
    implicitly. Damper velocity derivatives are analytic; only a user motor
    command's speed slope uses a finite difference.
 
@@ -641,15 +641,25 @@ Set `solver%linear_solver` before calling `solve`:
   The graph includes loop joints, prescribed rows, quaternion norms and
   speed-dependent load couplings. Ground adds no unknown. The ordering
   is built once per solve, not inferred from zeros in the starting pose.
-- `VI_AUTO` (default) keeps dense LU below order `N = n + m = 40`.
-  Otherwise it selects banded LU if `3*w + 1 < N`, where `w` is the
+- `VI_AUTO` (default) keeps dense LU below order $N = n + m = 40$.
+  Otherwise it selects banded LU if $3w + 1 < N$, where $w$ is the
   reordered half-bandwidth. This counts pivot fill space. It is a storage
   heuristic, not a guarantee of faster execution.
 
 The banded path also solves two systems at each output. With
-`K(A) = [A, G^T; G, 0]` and `r = Gv + g_t`, they are
-`K(I) [qdot-v; -mu] = [0; -r-g]` and
-`K(M) [vdot; lambda] = [F; -DG[qdot]v-g_tt-r]`. These use the adapter's
+$K(A) = \begin{bmatrix} A & G^\mathsf{T} \\ G & 0 \end{bmatrix}$
+and $r = Gv + g_t$, they are
+
+$$
+K(I)
+\begin{bmatrix} \dot q-v \\ -\mu \end{bmatrix}
+= \begin{bmatrix} 0 \\ -r-g \end{bmatrix}, \qquad
+K(M)
+\begin{bmatrix} \dot v \\ \lambda \end{bmatrix}
+= \begin{bmatrix} F \\ -\mathrm{D}G[\dot q]v-g_{tt}-r \end{bmatrix}.
+$$
+
+These use the adapter's
 unit stabilization rates and continuous forces, including gyroscopic terms.
 They avoid forming dense constraint products without dropping any samples.
 Mass and Jacobian assembly are still dense. This is not a fully sparse
@@ -687,7 +697,7 @@ of `steps`:
 
 Updates, convergence checks and overhead remain in `steps` but outside
 these categories. Without ordering, `bandwidth` reports the dense
-bound `N-1`. Omit `profile` to skip timing. For concurrent simulations use
+bound $N-1$. Omit `profile` to skip timing. For concurrent simulations use
 separate integrators and thread-safe callbacks. See the
 [timing and threading study](../../benchmarks/baseline.md).
 
@@ -762,7 +772,7 @@ copied, so the integrator and original arrays may be reused.
 | `joint_reaction(id, sample)` | Force and moment at one output point |
 | `joint_force_history(id)`, `joint_moment_history(id)` | Three Cartesian components per sample; see [sides, axes and references](../dynamics/README.md) |
 | `kinetic_energy()`, `potential_energy()` | Kinetic energy and combined gravitational and elastic potential per sample |
-| `constraint_error()` | Maximum absolute `g` and `Gv + g_t` at each sample |
+| `constraint_error()` | Maximum absolute $g$ and $Gv + g_t$ at each sample |
 
 Constraint-row metadata identifies a prescribed motion by its index in the
 `motions` input, not by its combined `element_effort` index.
@@ -771,7 +781,7 @@ The table gives the planar motion layout. For spatial results,
 `body_position` has seven columns (world mass center and quaternion);
 `body_velocity` and `body_acceleration` each have six (world linear then
 world angular components). `joint_angle` returns a principal angle in
-`[-pi,pi]` for spatial revolute joints only. Spatial `constraint_error`
+$[-\pi,\pi]$ for spatial revolute joints only. Spatial `constraint_error`
 reports unscaled maxima across translation, orientation and norm rows,
 which have different units. Inspect individual rows when scaling matters.
 

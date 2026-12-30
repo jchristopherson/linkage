@@ -53,7 +53,8 @@ connection. Both frame indices default to 1. At zero displacement the
 attachment frames coincide. `joint%motion(q)` gives attachment B's pose
 in attachment A. `assembly%relative_pose(id, q)` includes the attachment
 offsets and gives **body B's pose in body A**. In matrix notation this is
-`frame_a * motion(q) * inverse(frame_b)`. Use the inverse for reverse travel.
+$T_A\,M(q)\,T_B^{-1}$, where $T_A$ and $T_B$ are the respective attachment
+poses and $M(q)$ is the joint motion. Use the inverse for reverse travel.
 
 | Kind | Local coordinates in order | Spatial constraint rows |
 | --- | --- | ---: |
@@ -165,7 +166,7 @@ accordingly. Constraint independence is not checked automatically.
 Reduction preserves joint order and attachment orientation for
 [local reaction loads](../dynamics/README.md). It contributes two rows per joint. Both
 attachment z axes must point in the same direction normal to the xy plane.
-Ground attachments have z = 0; moving ones have the body's local mass-center
+Ground attachments have $z = 0$; moving ones have the body's local mass-center
 z coordinate. Only in-plane gravity, mass and z inertia enter the equations.
 The earlier `model%initialize(bodies, joints, gravity)` overload still accepts
 `planar_revolute_joint` arrays and two-component gravity without requiring

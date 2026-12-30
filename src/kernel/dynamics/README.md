@@ -3,10 +3,18 @@
 ## Force elements
 
 Each `force_element` owns one polymorphic `force_law`. The supplied
-`linear_spring`, `viscous_damper` and `effort_motor` laws produce
-`-stiffness*(x-rest)`, `-damping*v` and `motor + command(t,x,v)`,
-respectively. Here `x` is the frame separation or revolute angle and `v`
-its rate. Place separate elements on the same mount to combine laws and
+`linear_spring`, `viscous_damper` and `effort_motor` laws produce the
+following efforts, respectively:
+
+$$
+f_{\mathrm{spring}} = -k(x-x_0), \qquad
+f_{\mathrm{damper}} = -cv, \qquad
+f_{\mathrm{motor}} = m + C(t,x,v).
+$$
+
+Here $k$ is `stiffness`, $x_0$ is `rest`, $c$ is `damping`, $m$ is
+`motor`, and $C$ is `command`. The position $x$ is the frame separation or
+revolute angle, and $v$ is its rate. Place separate elements on the same mount to combine laws and
 recover each contribution independently.
 Positive linear effort pushes the frames apart; positive torque rotates B
 relative to A around A's local z axis. With SI inputs, the outputs are N
@@ -47,7 +55,7 @@ coincident origins have no defined line of action. Planar torsion retains
 full turns. Spatial commands receive the principal joint angle, and spatial
 springs use the shortest angular difference from rest. Avoid passing through
 the half-turn ambiguity with a loaded spatial spring. Stiffness, damping
-and natural lengths must be nonnegative. Elastic energy is `k*(x-rest)^2/2`
+and natural lengths must be nonnegative. Elastic energy is $\frac12 k(x-x_0)^2$
 using the same deflection as the force law.
 
 Use a separate [motion profile](../solvers/README.md#prescribed-motion)
@@ -153,29 +161,29 @@ Custom energy and effort outputs and speed slopes must be finite.
 
 `spatial_mechanism` takes an independent snapshot of a `mechanism`. The
 seven coordinates per body are its world mass center and the scalar-first
-quaternion `p = [w,x,y,z]` mapping body vectors to world axes. Velocities
+quaternion $p = [w,x,y,z]$ mapping body vectors to world axes. Velocities
 use the same ordering, with four quaternion rates rather than three angular
 velocity components. The [solver example](../solvers/README.md#spatial-dynamics)
 shows the conversion and initialization.
 
-Joint rows follow input order. Let `d` be attachment A's position minus B's,
-expressed in A's axes, and `r = conjugate(p_A) * p_B` the orientation of
-attachment B relative to A. Here `p_A` and `p_B` include the fixed local
+Joint rows follow input order. Let $d$ be attachment A's position minus B's,
+expressed in A's axes, and $r = \operatorname{conj}(p_A)\,p_B$ the orientation of
+attachment B relative to A. Here $p_A$ and $p_B$ include the fixed local
 frame orientations. The following residuals must vanish:
 
 | Joint | Translation rows | Rotation rows |
 | --- | --- | --- |
-| Fixed | `dx, dy, dz` | `rx, ry, rz` |
-| Revolute | `dx, dy, dz` | `rx, ry` |
-| Prismatic | `dx, dy` | `rx, ry, rz` |
-| Cylindrical | `dx, dy` | `rx, ry` |
-| Universal | `dx, dy, dz` | A's x axis dotted with B's y axis |
-| Spherical | `dx, dy, dz` | None |
-| Planar | `dz` | `rx, ry` |
+| Fixed | $d_x, d_y, d_z$ | $r_x, r_y, r_z$ |
+| Revolute | $d_x, d_y, d_z$ | $r_x, r_y$ |
+| Prismatic | $d_x, d_y$ | $r_x, r_y, r_z$ |
+| Cylindrical | $d_x, d_y$ | $r_x, r_y$ |
+| Universal | $d_x, d_y, d_z$ | A's x axis dotted with B's y axis |
+| Spherical | $d_x, d_y, d_z$ | None |
+| Planar | $d_z$ | $r_x, r_y$ |
 
-One row `(p.p - 1)/2` per moving body follows the joint rows. Geometry uses
+One row $(p\cdot p - 1)/2$ per moving body follows the joint rows. Geometry uses
 normalized quaternions even at trial states, but the normalization rows use
-the original values. The Jacobian and mixed curvature `DG(q)[direction]v`
+the original values. The Jacobian and mixed curvature $\mathrm{D}G(q)[\mathrm{direction}]v$
 come from the same joint equations using `autodiff` hyper-dual numbers.
 Only the two adjacent bodies are differentiated. The assembled matrices
 are dense. For an initialized spatial `model` and pose vector `q`:
@@ -190,24 +198,25 @@ call model%constraints(q, g)
 call model%jacobian(q, jac)
 ```
 
-For `p = [w,u]`, define `E = [-u, w I - skew(u)]`. On the unit sphere,
-body angular velocity is `2 E pdot`. The rotational mass block is
-`4 (E^T J E + k p p^T)`, with central body inertia `J` and `k = trace(J)/3`.
+For $p = [w,u]$, define $E = [-u,\,wI-\operatorname{skew}(u)]$. On the unit sphere,
+body angular velocity is $2E\dot p$. The rotational mass block is
+$4(E^\mathsf{T}JE+kpp^\mathsf{T})$, with central body inertia $J$ and
+$k = \operatorname{tr}(J)/3$.
 The second term makes the radial direction invertible for GGL; it is zero
 on tangent velocities. Its contribution to acceleration is balanced by
 the norm multiplier, not by a joint. The rotational right-hand side includes
-`-2 E^T (omega x J omega)` in body coordinates. Physical energy excludes the
+$-2E^\mathsf{T}(\omega \times J\omega)$ in body coordinates. Physical energy excludes the
 auxiliary radial term.
 
 ### Discrete rotational momentum
 
 The [variational integrator](../solvers/README.md#fixed-step-variational-integration)
 uses the same unit quaternions and central inertias. For successive
-quaternions `p` and `r`, let `w = (r-p)/h` be the chord velocity. The
-rotational kinetic action over the step is `2 h (E(p)w)^T J (E(p)w)`.
-Since `E(p)r = -E(r)p`, its negative starting derivative and positive
-ending derivative are respectively `4 E(r)^T J E(p)w` and
-`4 E(p)^T J E(p)w`. `discrete_momentum` evaluates these expressions and
+quaternions $p$ and $r$, let $w = (r-p)/h$ be the chord velocity. The
+rotational kinetic action over the step is $2h(E(p)w)^\mathsf{T}J(E(p)w)$.
+Since $E(p)r = -E(r)p$, its negative starting derivative and positive
+ending derivative are respectively $4E(r)^\mathsf{T}JE(p)w$ and
+$4E(p)^\mathsf{T}JE(p)w$. `discrete_momentum` evaluates these expressions and
 the starting momentum's derivative with respect to `w` for Newton's method.
 The rotational action has no radial inertia. Its derivatives already account
 for gyroscopic motion, so the endpoint loads use `external_force` (gravity
@@ -216,7 +225,7 @@ and elements), **not** the GGL force with its additional Euler term.
 ## Joint reactions
 
 Spatial reactions come from virtual work on the selected side using that
-joint's rows of `-G^T lambda`. A virtual displacement of ground recovers a
+joint's rows of $-G^\mathsf{T}\lambda$. A virtual displacement of ground recovers a
 support load without assigning ground a mass. The quaternion contribution
 is converted to a physical moment; the normalization rows are excluded.
 A spherical joint transmits no couple. A spatial hinge can transmit bending
@@ -240,7 +249,7 @@ The following options are independent:
   including its orientation relative to the body. Compare equal and opposite
   forces in a **common** frame.
 - `about_com=.true.` shifts the moment reference to the selected moving
-  body's center of mass. Add `r x force` to the attachment moment, where `r`
+  body's center of mass. Add $r \times \mathrm{force}$ to the attachment moment, where $r$
   points from that center to the attachment. Ground has no mass center;
   requesting one causes `error stop`.
 
@@ -262,9 +271,9 @@ adds no moment there.
 
 ## Recovering a single state
 
-For planar pins the residual is `g = p_A - p_B`. With `G = dg/dq`, the generalized
-reaction is `-transpose(G) * lambda`, so joint `j` applies the force
-`lambda(2*j-1:2*j)` on B and its negative on A. The GGL kinematic correction
+For planar pins the residual is $g = p_A - p_B$. With $G = \partial g/\partial q$,
+the generalized reaction is $-G^\mathsf{T}\lambda$, so joint $j$ applies the force
+$[\lambda_{2j-1},\lambda_{2j}]$ on B and its negative on A. The GGL kinematic correction
 `mu` is **not** a physical force. For example, after multiplier initialization
 in the solver guide, with `integer :: n, m`:
 

@@ -1,5 +1,5 @@
 foreach(suite IN ITEMS quaternions rotation mechanism planar_dae spatial_dae
-        elements variational simple joint_initial solver constraint)
+        elements variational simple joint_initial solver constraint robotics)
     add_executable(linkage_${suite}_tests
         test_support.f90
         linkage_${suite}_tests.f90
@@ -38,3 +38,18 @@ set_tests_properties(linkage.ground_moment PROPERTIES
 add_test(NAME linkage.unknown_potential COMMAND linkage_elements_tests unknown_energy)
 set_tests_properties(linkage.unknown_potential PROPERTIES
     PASS_REGULAR_EXPRESSION "element: potential energy unavailable")
+add_test(NAME linkage.dh_invalid_kind COMMAND linkage_robotics_tests kind)
+set_tests_properties(linkage.dh_invalid_kind PROPERTIES
+    PASS_REGULAR_EXPRESSION "DH chain: invalid joint kind")
+add_test(NAME linkage.dh_invalid_coordinates COMMAND linkage_robotics_tests coordinates)
+set_tests_properties(linkage.dh_invalid_coordinates PROPERTIES
+    PASS_REGULAR_EXPRESSION "DH chain: incorrect coordinate count")
+add_test(NAME linkage.dh_invalid_bodies COMMAND linkage_robotics_tests bodies)
+set_tests_properties(linkage.dh_invalid_bodies PROPERTIES
+    PASS_REGULAR_EXPRESSION "DH chain: incorrect body count")
+add_test(NAME linkage.dh_invalid_body_poses COMMAND linkage_robotics_tests body_poses)
+set_tests_properties(linkage.dh_invalid_body_poses PROPERTIES
+    PASS_REGULAR_EXPRESSION "DH chain: incorrect body pose count")
+add_test(NAME linkage.dh_nonfinite COMMAND linkage_robotics_tests nonfinite)
+set_tests_properties(linkage.dh_nonfinite PROPERTIES
+    PASS_REGULAR_EXPRESSION "DH chain: nonfinite parameters")
