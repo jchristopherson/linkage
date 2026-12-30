@@ -46,7 +46,9 @@ contains
         type(force_element) :: e(1)
         real(real64) :: q(6), v(6), f(6), qs(14), vs(14), fs(14)
         real(real64) :: jp(3,6), jm(3,6), curvature(3), d(6)
+        real(real64) :: tangent(6,6), fp(6), fm(6), dv(6)
         real(real64), parameter :: h = 1.0d-5
+        integer :: i
 
         bodies(1)%center_of_mass = x
         bodies(1)%frames = [rigid_pose(x), rigid_pose(x+y)]
@@ -66,6 +68,15 @@ contains
         call plane%applied_force(f, q, v, 1.0d0)
         call space%applied_force(qs, vs, fs, 1.0d0)
         call check_close("eccentric axial load", f, [7*(x-z), 7*(z-x)])
+        call plane%velocity_jacobian(q, v, 1.0d0, tangent)
+        do i = 1, 6
+            dv = 0.0d0
+            dv(i) = h
+            call plane%applied_force(fp, q, v+dv, 1.0d0)
+            call plane%applied_force(fm, q, v-dv, 1.0d0)
+            call check_close("element velocity Jacobian", tangent(:,i), &
+                (fp-fm)/(2*h), 1.0d-8)
+        end do
         call check_close("spatial axial forces", [fs(:3),fs(8:10)], &
             [7*x,-7*x])
         call check_close("spatial central torques", [fs(7),fs(14)]/2, &

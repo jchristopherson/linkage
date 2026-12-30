@@ -61,12 +61,12 @@ if (NOT diffeq_FOUND)
   endif()
 endif()
 
-find_package(nonlin 3.2.1 CONFIG QUIET)
+find_package(nonlin 3.3.0 CONFIG QUIET)
 if (NOT nonlin_FOUND)
   FetchContent_Declare(
     nonlin
     GIT_REPOSITORY "https://github.com/jchristopherson/nonlin.git"
-    GIT_TAG v3.2.1
+    GIT_TAG v3.3.0
   )
   FetchContent_MakeAvailable(nonlin)
   if (NOT TARGET nonlin::nonlin)

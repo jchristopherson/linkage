@@ -88,6 +88,7 @@ program rotor
     type(planar_mechanism) :: model
     type(linkage_results) :: history
     type(linkage_solve_status) :: result
+    type(linkage_newton_solver) :: solver
     real(real64), allocatable :: q(:), v(:)
     integer :: status
 
@@ -96,9 +97,9 @@ program rotor
     call assembly%initialize(body, [joint(revolute_joint,0,1)], &
         [rigid_pose()], zero, [force_element(hinge=1, stiffness=4.0d0)])
     ! One joint: release at 1 radian with zero speed.
-    call initialize_planar_state(assembly, model, [1.0d0], [1], &
+    call solver%assemble(assembly, model, [1.0d0], [1], &
         [1.0d0], [0.0d0], q, v, status)
-    if (status /= INITIAL_SUCCESS) error stop "initialization failed"
+    if (status /= SOLVE_SUCCESS) error stop "initialization failed"
     call solve_linkage(model, [0.0d0,0.5d0,1.0d0], q, v, history, result)
     if (result%code /= SOLVE_SUCCESS) then
         print *, "Solve status and backend code:", result%code, result%backend_code
@@ -128,7 +129,7 @@ assemble matrices or implement joint equations to get started.
 | --- | --- | --- |
 | 1. Describe the hardware | `rigid_body`, `rigid_pose`, `joint`, `force_element` | Set mass properties, attachment frames, connections and loads. |
 | 2. Assemble it | `mechanism%initialize` | Copy the physical definition, including ground frames and gravity, and identify loops. |
-| 3. Prepare the state | `initialize_planar_state`, `initialize_spatial_state` | Build a model and obtain consistent positions and rates from joint-space inputs, with an explicit base pose and velocity for floating components. |
+| 3. Prepare the state | `nonlinear_solver%assemble`, for example `linkage_newton_solver` | Build a model and obtain consistent positions and rates from joint-space inputs, with an explicit base pose and velocity for floating components. |
 | 4. Advance time | `solve_linkage` | Return mechanical history and solver statistics. The [solver guide](src/solvers/README.md) also shows advanced solver configuration. |
 | 5. Ask physical questions | `linkage_results` | Query positions, velocities, accelerations, forces, moments, energy and constraint errors by body, joint or element ID. |
 
@@ -179,6 +180,7 @@ are needed when CMake fetches missing dependencies.
 | [LINALG](https://github.com/jchristopherson/linalg) | Linear algebra and sparse matrices | CMake requests 4.2.1, otherwise fetches `v4.2.1`. LINALG locates BLAS, LAPACK and ARPACK-NG or fetches reference implementations. |
 | [autodiff](https://github.com/jchristopherson/autodiff) | Derivatives of spatial constraints | CMake requests 1.1, otherwise fetches `main`. |
 | [DIFFEQ](https://github.com/jchristopherson/diffeq) | Differential-algebraic equation (DAE) integration and numerical results | CMake requests 3.7.0, otherwise fetches `v3.7.0`. Rebuild dependent binaries when upgrading from 3.6.x. |
+| [nonlin](https://github.com/jchristopherson/nonlin) | Nonlinear equation solving | CMake requests 3.3.0, otherwise fetches `v3.3.0`. |
 | [FPLOT](https://github.com/jchristopherson/fplot) and [Gnuplot](https://gnuplot.info/) | Example plots only | CMake requests FPLOT 1.11 or fetches `v1.12.0`. Install Gnuplot separately with PNG support. |
 
 ### Build from source
@@ -266,11 +268,12 @@ and [thread scaling measurements](benchmarks/baseline.md#independent-simulations
 
 ## Choosing a solver
 
-**If you know the input motion and only need planar positions**, use
-`planar_mechanism%solve_configuration`. This damped Newton solver holds
-the specified coordinates fixed and solves for the remaining coordinates
-that close the linkage. Use the previous solution as the next starting
-guess to follow the same assembly branch, as in the
+**If you know the input motion and only need positions**, use a
+[nonlinear solver](src/kernel/solvers/README.md#nonlinear-solvers), such
+as `linkage_newton_solver%solve`. It holds the specified coordinates fixed
+and solves for the remaining coordinates that close a planar or spatial
+linkage. Use the previous solution as the next starting guess to follow
+the same assembly branch, as in the
 [four-bar sweep](#planar-four-bar-linkage). It does not compute forces.
 If you need the torque required to produce a known motion, use
 [prescribed motion](src/solvers/README.md#prescribed-motion) with a
@@ -673,8 +676,8 @@ crank rotation. Each solution becomes the starting estimate for the next:
 do i = 1, n
     time(i) = period * (i - 1) / (n - 1)
     q(3) = 2.0d0 * pi * time(i) / period
-    call model%solve_configuration(q, free, 1.0d-12, 30, status)
-    if (status /= PLANAR_SOLVE_SUCCESS) error stop "Four-bar closure failed"
+    call solver%solve(model, q, free, status)
+    if (status /= SOLVE_SUCCESS) error stop "Four-bar closure failed"
     point(i,:) = q(4:5)
 end do
 ```

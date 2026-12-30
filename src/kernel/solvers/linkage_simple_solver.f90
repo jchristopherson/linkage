@@ -12,6 +12,8 @@ module linkage_simple_solver
     use linkage_solver_results, only : linkage_results
     use linkage_variational, only : variational_integrator, VI_SUCCESS, &
         VI_INVALID_INPUT, VI_INCONSISTENT_STATE
+    use linkage_equations, only : SOLVE_SUCCESS, SOLVE_INVALID_INPUT, &
+        SOLVE_INCONSISTENT
     implicit none
     private
     public :: solve_linkage, linkage_solve_status
@@ -20,8 +22,7 @@ module linkage_simple_solver
     public :: SOLVE_INITIALIZATION_FAILED, SOLVE_INTEGRATION_FAILED
 
     integer, parameter :: LINKAGE_BDF = 1, LINKAGE_METHOD_VARIATIONAL = 2
-    integer, parameter :: SOLVE_SUCCESS = 0, SOLVE_INVALID_INPUT = 1
-    integer, parameter :: SOLVE_INCONSISTENT = 2
+    ! The SOLVE_* codes shared with the nonlinear solvers occupy 0 to 2.
     integer, parameter :: SOLVE_INITIALIZATION_FAILED = 3
     integer, parameter :: SOLVE_INTEGRATION_FAILED = 4
 

@@ -19,7 +19,7 @@ if (NOT TARGET diffeq::diffeq)
 endif()
 
 if (NOT TARGET nonlin::nonlin)
-  find_dependency(nonlin 3.2.1 CONFIG)
+  find_dependency(nonlin 3.3.0 CONFIG)
 endif()
 
 if(NOT TARGET "@PROJECT_NAME@::@PROJECT_NAME@")

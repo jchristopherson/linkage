@@ -78,6 +78,7 @@ module linkage_elements
         procedure :: motion_rows
         procedure :: time_derivatives
         procedure :: add_loads
+        procedure :: velocity_jacobian
         procedure :: spring_energy
         procedure :: element_effort
     end type
@@ -511,6 +512,46 @@ contains
             if (this%items(i)%row > 0 .and. .not.present(lambda)) cycle
             load = this%element_effort(i, time, q, v, lambda, grad)
             force = force + load*grad
+        end do
+    end subroutine
+
+! ------------------------------------------------------------------------------
+    subroutine velocity_jacobian(this, q, v, t, jac)
+        !! Derivative of the element loads of add_loads with respect to the
+        !! rates. Dampers are analytic. A user command has no derivative, so
+        !! its scalar speed slope alone is a central difference. A nonfinite
+        !! slope causes error stop.
+        class(element_set), intent(in) :: this
+            !! Compiled equations.
+        real(real64), intent(in), dimension(:) :: q
+            !! Coordinates.
+        real(real64), intent(in), dimension(:) :: v
+            !! Physical rates.
+        real(real64), intent(in) :: t
+            !! Motor command time.
+        real(real64), intent(out), dimension(:,:) :: jac
+            !! Square matrix dF/dv of order size(q).
+        real(real64) :: x, speed, slope, delta, grad(size(q))
+        integer :: i, j
+
+        jac = 0.0d0
+        do i = 1, this%element_count()
+            if (this%items(i)%row > 0) cycle
+            associate (a => this%items(i)%law)
+                if (a%damping == 0.0d0 .and. .not.associated(a%command)) cycle
+                call measure(this, i, q, x, grad)
+                slope = -a%damping
+                if (associated(a%command)) then
+                    speed = dot_product(grad, v)
+                    delta = epsilon(1.0d0)**(1.0d0/3)*max(1.0d0,abs(speed))
+                    slope = slope + (a%command(t, x, speed+delta) - &
+                        a%command(t, x, speed-delta))/(2.0d0*delta)
+                end if
+            end associate
+            if (.not.ieee_is_finite(slope)) error stop "nonfinite element slope"
+            do j = 1, size(q)
+                jac(:,j) = jac(:,j) + slope*grad(j)*grad
+            end do
         end do
     end subroutine
 

@@ -14,6 +14,12 @@ module linkage
     use linkage_sparse_bdf
     use linkage_solver_results
     use linkage_variational
-    use linkage_initial_state
+    use linkage_equations, only : SOLVE_SUCCESS, SOLVE_INVALID_INPUT, &
+        SOLVE_DISCONNECTED, SOLVE_SINGULAR, SOLVE_NO_CONVERGENCE, &
+        SOLVE_INCONSISTENT, SOLVE_STOPPED
+    use linkage_initial_state, only : floating_base_state
+    use linkage_nonlinear_solver
+    use linkage_nonlin_solvers
     use linkage_simple_solver
+    use nonlin_types, only : iteration_behavior, convergence_history
 end module

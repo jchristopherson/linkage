@@ -2,13 +2,15 @@
 
 ## Simple solver and joint-space initialization
 
-`initialize_planar_state` builds a planar model and consistent physical
-state from a revolute-joint assembly:
+The `assemble` method of any [nonlinear solver](#nonlinear-solvers) builds
+a planar model and consistent physical state from a revolute-joint assembly:
 
 ```fortran
-call initialize_planar_state(assembly, model, guesses, joint_ids, angles, &
+type(linkage_newton_solver) :: solver
+
+call solver%assemble(assembly, model, guesses, joint_ids, angles, &
     speeds, q, v, status, time=t0)
-if (status /= INITIAL_SUCCESS) error stop "initialization failed"
+if (status /= SOLVE_SUCCESS) error stop "initialization failed"
 call solve_linkage(model, times, q, v, history, result)
 if (result%code /= SOLVE_SUCCESS) then
     print *, result%code, result%backend_code
@@ -26,9 +28,9 @@ convention as `history%joint_angle`. The initial time defaults to zero
 and must match the first solver output time when drives are present.
 The initializer solves closure and velocity constraints, including
 prescribed-motion rates. It returns unallocated `q` and `v` on failure;
-`INITIAL_INVALID_INPUT`, `INITIAL_DISCONNECTED`, `INITIAL_SINGULAR`, and
-`INITIAL_NO_CONVERGENCE` distinguish failures; `INITIAL_INCONSISTENT` reports
-incompatible velocity requirements. It does not choose between assembly
+`SOLVE_INVALID_INPUT`, `SOLVE_DISCONNECTED`, `SOLVE_SINGULAR`,
+`SOLVE_NO_CONVERGENCE`, and `SOLVE_STOPPED` distinguish failures;
+`SOLVE_INCONSISTENT` reports incompatible velocity requirements. It does not choose between assembly
 branches. Redundant model constraints can still prevent integration.
 As with `planar_mechanism%initialize`, incompatible planar geometry
 terminates with an error. See the
@@ -36,7 +38,7 @@ terminates with an error. See the
 
 ### Spatial and floating initialization
 
-`initialize_spatial_state` accepts all seven joint kinds. Pack one guess for
+Passing a `spatial_mechanism` to `assemble` accepts all seven joint kinds. Pack one guess for
 each scalar coordinate in joint order, using the
 [joint motion conventions](../kernel/README.md#joint-conventions); a fixed
 joint contributes none. The `coordinates` array selects one-based **scalar
@@ -59,6 +61,7 @@ program floating_linkage
     type(floating_base_state) :: base(1)
     type(linkage_results) :: history
     type(linkage_solve_status) :: result
+    type(linkage_newton_solver) :: solver
     real(real64), allocatable :: q(:), v(:)
     integer :: status
 
@@ -72,16 +75,16 @@ program floating_linkage
     base(1)%linear_velocity = [0.2d0,-0.1d0,0.3d0]
     base(1)%angular_velocity = [0.1d0,0.2d0,-0.3d0]
     ! Cylindrical coordinates: rotation about z, translation along z.
-    call initialize_spatial_state(assembly, model, [0.3d0,0.25d0], &
+    call solver%assemble(assembly, model, [0.3d0,0.25d0], &
         [1,2], [0.3d0,0.25d0], [0.4d0,0.1d0], q, v, status, bases=base)
-    if (status /= INITIAL_SUCCESS) error stop "initialization failed"
+    if (status /= SOLVE_SUCCESS) error stop "initialization failed"
     call solve_linkage(model, [0.0d0,0.01d0,0.02d0], q, v, history, result)
     if (result%code /= SOLVE_SUCCESS) error stop "solve failed"
     print *, history%body_position(2)
 end program
 ```
 
-The optional `bases` argument is also available on `initialize_planar_state`.
+The optional `bases` argument is also available for planar assembly.
 Supply exactly one `floating_base_state` per component disconnected from
 ground by joints. Its `body` identifies a body in that component; `pose`
 is the **body-origin** pose in world coordinates, `linear_velocity` is the
@@ -99,8 +102,8 @@ that model, base, and selected-coordinate equations are independent. If, for
 example, a prescribed linear motion constrains a base degree of freedom, more
 joint coordinates may be needed. The combined equations must determine every
 body coordinate, and redundant equations must have compatible values and rates.
-Incompatible positions may report `INITIAL_NO_CONVERGENCE`; incompatible
-rates report `INITIAL_INCONSISTENT`. Initializing a jointless planar body is
+Incompatible positions may report `SOLVE_NO_CONVERGENCE`; incompatible
+rates report `SOLVE_INCONSISTENT`. Initializing a jointless planar body is
 supported, but the current GGL solvers require at least one constraint; use a
 spatial model to integrate a free body.
 
@@ -109,11 +112,11 @@ closing edges are not used to form that seed. Selected coordinates may
 nevertheless belong to closing joints. Spatial rotational values are
 compared modulo `2*pi`. For a spherical joint, the guess also selects the
 intrinsic z-y-x Euler branch; a pitch of ±π/2 is singular. The initializer
-reports `INITIAL_SINGULAR` for a singular coordinate chart or solve and
-`INITIAL_DISCONNECTED` for a component without a base. Spatial joint-coordinate
-derivatives use centered differences, while the existing constraint Jacobian
-is analytic. Position convergence uses an absolute `1e-11` residual, so
-choose consistent units and check residuals for the application.
+reports `SOLVE_SINGULAR` for a singular coordinate chart or solve and
+`SOLVE_DISCONNECTED` for a component without a base. Joint-coordinate and
+constraint Jacobians are analytic. Position convergence uses the absolute
+`solver%tolerance` (default `1e-11`), so choose consistent units and check
+residuals for the application.
 
 `solve_linkage` accepts a planar or spatial analysis model and physical
 `q`, `v` vectors. It returns `linkage_results` on success and an empty
@@ -269,6 +272,76 @@ construct a consistent state. Constraint rows must be independent: a planar
 four-bar represented with four full spatial hinges has redundant rows.
 Use the planar reduction for that case; redundant constraint resolution
 is not implemented.
+
+## Nonlinear solvers
+
+Assembly, closure and variational steps all solve their equations through
+a `nonlinear_solver`. Each supplied type uses analytic Jacobians.
+
+| Type | Method | When to use it |
+| --- | --- | --- |
+| `linkage_newton_solver` | Newton with line search (`use_line_search`) | The general choice. Uses Levenberg-Marquardt if there are more equations than unknowns. |
+| `linkage_full_newton_solver` | Undamped Newton using equation structure | Good starting estimates, such as variational steps. |
+| `linkage_least_squares_solver` | Levenberg-Marquardt | Redundant or nearly singular systems. |
+| `linkage_continuation_solver` | Newton homotopy path following | Poor estimates or near-singular configurations. |
+
+`solve` closes a planar or spatial model for the listed coordinates, and
+`assemble` builds a consistent state as described above. Success requires
+the largest absolute equation value to be at most `tolerance`; a stalled
+iteration is not success. `q` changes only on success.
+
+Continuation accepts `pseudo_arclength`, `initial_step` and `minimum_step`.
+It does not guarantee which branch is followed through a singularity. With
+more equations than unknowns it falls back to Levenberg-Marquardt.
+
+Assign `monitor` to observe each iteration and set `stop` to abandon a solve
+with `SOLVE_STOPPED`:
+
+```fortran
+subroutine report(iteration, x, residual_norm, stop, lambda)
+    integer, intent(in) :: iteration
+    real(real64), intent(in), dimension(:) :: x
+    real(real64), intent(in) :: residual_norm
+    logical, intent(inout) :: stop
+    real(real64), intent(in), optional :: lambda
+
+    print *, iteration, residual_norm
+end subroutine
+```
+
+```fortran
+solver%monitor => report
+```
+
+To write a custom solver, extend `nonlinear_solver` and implement
+`iterate(this, x, status)`. Inside it use `equation_count`, `residual`,
+`jacobian`, `solve_linear` and `report_progress`, and respect `tolerance`
+and `max_iterations`. The base type validates inputs and verifies the
+returned residual.
+
+### Convergence information
+
+After `solve` or `assemble`, `get_behavior` returns nonlin's
+`iteration_behavior`: iteration, function and Jacobian counts, and the
+convergence flags. `converge_on_fcn` and `stopped_by_monitor` agree with the
+returned status. Set `record_history` to keep per-iteration residuals:
+
+```fortran
+type(iteration_behavior) :: info
+type(convergence_history) :: history
+
+solver%record_history = .true.
+call solver%solve(model, q, free, status)
+info = solver%get_behavior()
+history = info%get_convergence_history()
+print *, info%iter_count, info%converge_on_chng, history%log_residual
+```
+
+History values are base-10 logarithms. Step and gradient norms are NaN where
+the method does not supply them. Custom solvers get counts and history from
+the operations above; one that delegates to another library may call
+`set_behavior` instead. `variational_integrator%get_behavior` describes the
+stage solve which failed, and is zero if none did.
 
 ## Sparse BDF
 
@@ -488,7 +561,8 @@ replaces the constant rotational mass. Both use two Newton stages:
    closed pose at the next time, including all prescribed targets.
 2. Recover physical endpoint velocity and the ending impulse so that
    `Gv + g_t = 0`. Damping and speed-dependent motor loads are evaluated
-   implicitly. Only their velocity derivatives use finite differences.
+   implicitly. Damper velocity derivatives are analytic; only a user motor
+   command's speed slope uses a finite difference.
 
 Step impulses are internal. At each stored sample, the solver uses the
 continuous GGL equations to recover instantaneous
@@ -547,7 +621,7 @@ of `steps`:
 
 - `inertia`: mass assembly, discrete momenta and tangent preparation.
 - `constraints`: constraint values, Jacobians and prescribed derivatives.
-- `forces`: external loads and speed-dependent finite differences.
+- `forces`: external loads and their velocity derivatives.
 - `residuals`: initial momentum and Newton right-hand sides, including
   matrix-vector products.
 
@@ -562,6 +636,10 @@ separate integrators and thread-safe callbacks. See the
 `solver%tolerance` defaults to `1e-11` (absolute maximum residual of
 momentum and unscaled constraints); `solver%max_iterations` defaults to
 15 Newton updates per stage. Use consistent units and well-scaled models.
+By default each stage uses `linkage_full_newton_solver`. Allocate
+`solver%solver` with any [nonlinear solver](#nonlinear-solvers) to change
+the iteration or attach a monitor; the integrator's tolerance and iteration
+limit override the solver's own.
 With the optional `status` argument, inspect the return code before using
 the result. Without it, a failed solve issues `error stop`.
 

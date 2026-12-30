@@ -4,7 +4,7 @@ program planar_four_bar
     !! Follow the upper assembly of a crank-rocker through one revolution.
     use iso_fortran_env, only : real64
     use linkage, only : rigid_body, rigid_pose, mechanism, joint, &
-        revolute_joint, planar_mechanism, PLANAR_SOLVE_SUCCESS
+        revolute_joint, planar_mechanism, linkage_newton_solver, SOLVE_SUCCESS
     use fplot_core, only : plot_2d, multiplot, color, GNUPLOT_TERMINAL_PNG, &
         CLR_TEAL, CLR_NAVY, CLR_ORANGE, CLR_PURPLE
     implicit none
@@ -17,6 +17,7 @@ program planar_four_bar
     type(joint) :: joints(4)
     type(mechanism) :: assembly
     type(planar_mechanism) :: model
+    type(linkage_newton_solver) :: solver
     character(17), parameter :: titles(4) = [character(17) :: &
         "Ground to crank", "Crank to coupler", &
         "Coupler to rocker", "Rocker to ground"]
@@ -48,8 +49,8 @@ program planar_four_bar
     do i = 1, n
         time(i) = period * (i - 1) / (n - 1)
         q(3) = 2.0d0 * pi * time(i) / period
-        call model%solve_configuration(q, free, 1.0d-12, 30, status)
-        if (status /= PLANAR_SOLVE_SUCCESS) error stop "Four-bar closure failed"
+        call solver%solve(model, q, free, status)
+        if (status /= SOLVE_SUCCESS) error stop "Four-bar closure failed"
         point(i,:) = q(4:5)
         ! Signed relative rotations from body A to B, without wrapping.
         angle(i,:) = [q(3), q(6)-q(3), q(9)-q(6), -q(9)] * (180.0d0/pi)

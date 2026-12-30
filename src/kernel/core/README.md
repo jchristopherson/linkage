@@ -148,18 +148,19 @@ call model%initialize(assembly)
 
 q = [0.0d0, 0.5d0, pi/2.0d0 + 0.15d0, 1.0d0, 1.0d0, 0.0d0, &
     2.0d0, 0.5d0, pi/2.0d0]
-call model%solve_configuration(q, [1,2,4,5,6,7,8,9], &
-    1.0d-12, 30, status)
-if (status /= PLANAR_SOLVE_SUCCESS) error stop "closure failed"
+call solver%solve(model, q, [1,2,4,5,6,7,8,9], status)
+if (status /= SOLVE_SUCCESS) error stop "closure failed"
 ```
 
-The unknown indices must be distinct and equal in number to the scalar
-constraints. Other coordinates remain fixed. The initial estimate selects the
-assembly branch; singular configurations or nonconvergence are reported by
-status and leave `q` unchanged. The model also evaluates closure, its Jacobian
-and curvature, which are useful for velocity/acceleration analysis.
-The closure tolerance is an absolute distance in the model's length units;
-choose it accordingly. Constraint independence is not checked automatically.
+Here `solver` is a `type(linkage_newton_solver)` or another
+[nonlinear solver](../solvers/README.md#nonlinear-solvers). The unknown
+indices must be distinct and no more than the number of scalar constraints.
+Other coordinates remain fixed. The initial estimate selects the assembly
+branch; singular configurations or nonconvergence are reported by status and
+leave `q` unchanged. The model also evaluates closure, its Jacobian and
+curvature, which are useful for velocity/acceleration analysis.
+`solver%tolerance` is an absolute residual in the model's units; choose it
+accordingly. Constraint independence is not checked automatically.
 
 Reduction preserves joint order and attachment orientation for
 [local reaction loads](../dynamics/README.md). It contributes two rows per joint. Both

@@ -31,6 +31,7 @@ program stewart_platform
     type(spatial_mechanism) :: model
     type(linkage_results) :: history
     type(linkage_solve_status) :: result
+    type(linkage_newton_solver) :: solver
     type(quaternion) :: orientation
     type(multiplot) :: motion_plot, leg_plot
     type(plot_2d), target :: motion_panel(6), leg_panel(6)
@@ -71,10 +72,10 @@ program stewart_platform
     ! All profiles start at their nominal lengths with zero velocity.
     base(1)%body = 1
     base(1)%pose = rigid_pose([0.0d0,0.0d0,height])
-    call initialize_spatial_state(assembly, model, [real(real64) ::], &
+    call solver%assemble(assembly, model, [real(real64) ::], &
         [integer ::], [real(real64) ::], [real(real64) ::], &
         q, v, status, bases=base)
-    if (status /= INITIAL_SUCCESS) error stop "Stewart initialization failed"
+    if (status /= SOLVE_SUCCESS) error stop "Stewart initialization failed"
     time = [(20.0d0*(i-1)/(n-1), i=1,n)]
     call solve_linkage(model, time, q, v, history, result)
     if (result%code /= SOLVE_SUCCESS) then

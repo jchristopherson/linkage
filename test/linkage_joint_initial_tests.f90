@@ -7,6 +7,7 @@ program linkage_joint_initial_tests
     implicit none
     real(real64), parameter :: pi = acos(-1.0d0)
     real(real64), parameter :: h = 2.0d-6
+    type(linkage_newton_solver) :: solver
 
     call check_joint_types()
     call check_floating_spatial()
@@ -47,9 +48,9 @@ contains
                 end if
                 count = edges(1)%degrees_of_freedom()
                 call assembly%initialize(bodies, edges, ground, [0.0d0,0.0d0,0.0d0])
-                call initialize_spatial_state(assembly, model, seed(:count), &
+                call solver%assemble(assembly, model, seed(:count), &
                     ids(:count), guesses(:count), rates(:count), q, v, status)
-                if (status /= INITIAL_SUCCESS) then
+                if (status /= SOLVE_SUCCESS) then
                     print *, "joint kind, reverse, status:", kind, reverse, status
                     error stop "spatial joint initialization"
                 end if
@@ -106,9 +107,9 @@ contains
         base(1)%angular_velocity = [0.3d0,0.2d0,-0.4d0]
         coordinates = [0.3d0,-0.2d0,0.4d0]
         speeds = [0.2d0,-0.1d0,0.15d0]
-        call initialize_spatial_state(assembly, model, coordinates, [1,2,3], &
+        call solver%assemble(assembly, model, coordinates, [1,2,3], &
             coordinates, speeds, q, v, status, bases=base)
-        if (status /= INITIAL_SUCCESS) error stop "floating spatial initialization"
+        if (status /= SOLVE_SUCCESS) error stop "floating spatial initialization"
         pose = base(1)%pose%compose(assembly%relative_pose(1,coordinates))
         expected = [pose_state(base(1)%pose,bodies(1)),pose_state(pose,bodies(2))]
         omega = base(1)%angular_velocity
@@ -169,9 +170,9 @@ contains
         edges(3) = joint(spherical_joint,1,2,2,2)
         call assembly%initialize(bodies, edges, ground, [0.0d0,0.0d0,0.0d0])
         guesses = [pi/4,0.0d0,0.0d0,3*pi/4,0.0d0,0.0d0,0.0d0,0.0d0,0.0d0]
-        call initialize_spatial_state(assembly, model, guesses, [2,3,6], &
+        call solver%assemble(assembly, model, guesses, [2,3,6], &
             [0.1d0,0.2d0,-0.3d0], [0.1d0,-0.2d0,0.3d0], q, v, status)
-        if (status /= INITIAL_SUCCESS) then
+        if (status /= SOLVE_SUCCESS) then
             print *, "spatial loop status:", status
             error stop "spatial loop initialization"
         end if
@@ -191,17 +192,17 @@ contains
         if (maxval(drift) > 1.0d-6) error stop "spatial loop drift"
         guesses(1) = -pi/4
         guesses(4) = -3*pi/4
-        call initialize_spatial_state(assembly, model, guesses, [2,3,6], &
+        call solver%assemble(assembly, model, guesses, [2,3,6], &
             [0.1d0,0.2d0,-0.3d0], [0.1d0,-0.2d0,0.3d0], q, v, status)
-        if (status /= INITIAL_SUCCESS) error stop "opposite spatial branch"
+        if (status /= SOLVE_SUCCESS) error stop "opposite spatial branch"
         if (q(2) >= 0.0d0) error stop "wrong spatial branch"
         call check_close("opposite spatial branch coordinates", loop_coordinates(q), &
             [0.1d0,0.2d0,-0.3d0], 1.0d-9)
         guesses(1) = pi/4
         guesses(4) = 3*pi/4
-        call initialize_spatial_state(assembly, model, guesses, [2,3,9], &
+        call solver%assemble(assembly, model, guesses, [2,3,9], &
             [0.1d0,0.2d0,-0.3d0], [0.1d0,-0.2d0,0.3d0], q, v, status)
-        if (status /= INITIAL_SUCCESS) error stop "closing joint coordinate"
+        if (status /= SOLVE_SUCCESS) error stop "closing joint coordinate"
         call check_close("closing joint coordinates", loop_closing_coordinates(q), &
             [0.1d0,0.2d0,-0.3d0], 1.0d-9)
         call check_close("closing joint coordinate rates", &
@@ -218,9 +219,9 @@ contains
             quaternion(0.3d0,[0.0d0,1.0d0,0.0d0]))
         base(1)%linear_velocity = [0.2d0,-0.1d0,0.3d0]
         base(1)%angular_velocity = [0.1d0,0.2d0,-0.3d0]
-        call initialize_spatial_state(floating_assembly, model, guesses, [2,3,6], &
+        call solver%assemble(floating_assembly, model, guesses, [2,3,6], &
             [0.1d0,0.2d0,-0.3d0], [0.1d0,-0.2d0,0.3d0], q, v, status, bases=base)
-        if (status /= INITIAL_SUCCESS) error stop "floating spatial loop"
+        if (status /= SOLVE_SUCCESS) error stop "floating spatial loop"
         call model%constraints(q,floating_g)
         call model%jacobian(q,floating_jac)
         call check_close("floating spatial loop closure", floating_g, &
@@ -281,9 +282,9 @@ contains
         drive(1)%motion => profile
         call assembly%initialize(body, [joint(revolute_joint,0,1)], &
             [rigid_pose()], [0.0d0,0.0d0,0.0d0], drive)
-        call initialize_spatial_state(assembly, model, [0.25d0], [integer ::], &
+        call solver%assemble(assembly, model, [0.25d0], [integer ::], &
             [real(real64) ::], [real(real64) ::], q, v, status, time=0.25d0)
-        if (status /= INITIAL_SUCCESS) error stop "spatial drive initialization"
+        if (status /= SOLVE_SUCCESS) error stop "spatial drive initialization"
         call model%constraints(q,g,0.25d0)
         call model%jacobian(q,jac)
         call model%time_derivatives(0.25d0,gt,gtt)
@@ -314,9 +315,9 @@ contains
         base(1)%pose = rigid_pose([0.3d0,0.0d0,0.0d0])
         base(1)%linear_velocity = [0.4d0,0.0d0,0.0d0]
 
-        call initialize_planar_state(assembly, planar, [0.1d0], [1], &
+        call solver%assemble(assembly, planar, [0.1d0], [1], &
             [0.45d0], [0.2d0], q, v, status, time=0.25d0, bases=base)
-        if (status /= INITIAL_SUCCESS) error stop "driven planar floating base"
+        if (status /= SOLVE_SUCCESS) error stop "driven planar floating base"
         call planar%constraints(q,g(:3),0.25d0)
         call planar%jacobian(q,jac(:3,:6))
         call planar%time_derivatives(0.25d0,gt(:3),gtt(:3))
@@ -326,9 +327,9 @@ contains
         call check_close("driven planar coordinates", [q(1),q(6)-q(3),v(1),v(6)-v(3)], &
             [0.3d0,0.45d0,0.4d0,0.2d0], 1.0d-9)
 
-        call initialize_spatial_state(assembly, spatial, [0.1d0], [1], &
+        call solver%assemble(assembly, spatial, [0.1d0], [1], &
             [0.45d0], [0.2d0], q, v, status, time=0.25d0, bases=base)
-        if (status /= INITIAL_SUCCESS) error stop "driven spatial floating base"
+        if (status /= SOLVE_SUCCESS) error stop "driven spatial floating base"
         call spatial%constraints(q,g,0.25d0)
         call spatial%jacobian(q,jac)
         call spatial%time_derivatives(0.25d0,gt,gtt)
@@ -339,23 +340,23 @@ contains
             [0.3d0,0.45d0,0.4d0,0.2d0], 1.0d-8)
 
         base(1)%linear_velocity(1) = 0.1d0
-        call initialize_planar_state(assembly, planar, [0.1d0], [1], &
+        call solver%assemble(assembly, planar, [0.1d0], [1], &
             [0.45d0], [0.2d0], q, v, status, time=0.25d0, bases=base)
-        if (status /= INITIAL_INCONSISTENT .or. allocated(q) .or. allocated(v)) &
+        if (status /= SOLVE_INCONSISTENT .or. allocated(q) .or. allocated(v)) &
             error stop "incompatible planar base rate"
-        call initialize_spatial_state(assembly, spatial, [0.1d0], [1], &
+        call solver%assemble(assembly, spatial, [0.1d0], [1], &
             [0.45d0], [0.2d0], q, v, status, time=0.25d0, bases=base)
-        if (status /= INITIAL_INCONSISTENT .or. allocated(q) .or. allocated(v)) &
+        if (status /= SOLVE_INCONSISTENT .or. allocated(q) .or. allocated(v)) &
             error stop "incompatible spatial base rate"
 
         base(1)%pose%position(1) = 0.4d0
-        call initialize_planar_state(assembly, planar, [0.1d0], [1], &
+        call solver%assemble(assembly, planar, [0.1d0], [1], &
             [0.45d0], [0.2d0], q, v, status, time=0.25d0, bases=base)
-        if (status == INITIAL_SUCCESS .or. allocated(q) .or. allocated(v)) &
+        if (status == SOLVE_SUCCESS .or. allocated(q) .or. allocated(v)) &
             error stop "incompatible planar base position"
-        call initialize_spatial_state(assembly, spatial, [0.1d0], [1], &
+        call solver%assemble(assembly, spatial, [0.1d0], [1], &
             [0.45d0], [0.2d0], q, v, status, time=0.25d0, bases=base)
-        if (status == INITIAL_SUCCESS .or. allocated(q) .or. allocated(v)) &
+        if (status == SOLVE_SUCCESS .or. allocated(q) .or. allocated(v)) &
             error stop "incompatible spatial base position"
     end subroutine
 
@@ -371,16 +372,16 @@ contains
         body(1)%frames = [rigid_pose()]
         call assembly%initialize(body, [joint(spherical_joint,0,1)], &
             [rigid_pose()], [0.0d0,0.0d0,0.0d0])
-        call initialize_spatial_state(assembly, model, [0.0d0,pi/2,0.0d0], &
+        call solver%assemble(assembly, model, [0.0d0,pi/2,0.0d0], &
             [1,2,3], [0.0d0,pi/2,0.0d0], [0.0d0,0.0d0,0.0d0], q,v,status)
-        if (status /= INITIAL_SINGULAR .or. allocated(q) .or. allocated(v)) &
+        if (status /= SOLVE_SINGULAR .or. allocated(q) .or. allocated(v)) &
             error stop "spherical chart singularity"
-        call initialize_spatial_state(assembly, model, [0.0d0,0.0d0,0.0d0], &
+        call solver%assemble(assembly, model, [0.0d0,0.0d0,0.0d0], &
             [1,1,3], [0.0d0,0.0d0,0.0d0], [0.0d0,0.0d0,0.0d0], q,v,status)
-        if (status /= INITIAL_INVALID_INPUT) error stop "duplicate spatial coordinate"
-        call initialize_spatial_state(assembly, model, [0.1d0,2.0d0,0.3d0], &
+        if (status /= SOLVE_INVALID_INPUT) error stop "duplicate spatial coordinate"
+        call solver%assemble(assembly, model, [0.1d0,2.0d0,0.3d0], &
             [1,2,3], [0.1d0,2.0d0,0.3d0], [0.1d0,-0.2d0,0.3d0], q,v,status)
-        if (status /= INITIAL_SUCCESS) error stop "alternate spherical chart"
+        if (status /= SOLVE_SUCCESS) error stop "alternate spherical chart"
         plus = assembly%relative_pose(1, [0.1d0,2.0d0,0.3d0] + &
             h*[0.1d0,-0.2d0,0.3d0])
         minus = assembly%relative_pose(1, [0.1d0,2.0d0,0.3d0] - &
@@ -409,25 +410,25 @@ contains
         bases(2)%body = 2
         bases(2)%pose%position = [-1.0d0,-2.0d0,-3.0d0]
         bases(2)%angular_velocity = [0.2d0,-0.3d0,0.4d0]
-        call initialize_spatial_state(assembly, model, [real(real64) ::], &
+        call solver%assemble(assembly, model, [real(real64) ::], &
             [integer ::], [real(real64) ::], [real(real64) ::], q,v,status, &
             bases=bases)
-        if (status /= INITIAL_SUCCESS) error stop "multiple free bodies"
+        if (status /= SOLVE_SUCCESS) error stop "multiple free bodies"
         call model%constraints(q,g)
         call model%jacobian(q,jac)
         call check_close("free body norms", g, [0.0d0,0.0d0], 1.0d-10)
         call check_close("free body tangent", matmul(jac,v), [0.0d0,0.0d0], 1.0d-10)
         call solve_linkage(model, [0.0d0,0.005d0,0.01d0], q,v,samples,code)
         if (code%code /= SOLVE_SUCCESS) error stop "free spatial bodies solve"
-        call initialize_spatial_state(assembly, model, [real(real64) ::], &
+        call solver%assemble(assembly, model, [real(real64) ::], &
             [integer ::], [real(real64) ::], [real(real64) ::], q,v,status, &
             bases=bases(:1))
-        if (status /= INITIAL_DISCONNECTED) error stop "missing spatial base"
+        if (status /= SOLVE_DISCONNECTED) error stop "missing spatial base"
         bases(2)%body = 1
-        call initialize_spatial_state(assembly, model, [real(real64) ::], &
+        call solver%assemble(assembly, model, [real(real64) ::], &
             [integer ::], [real(real64) ::], [real(real64) ::], q,v,status, &
             bases=bases)
-        if (status /= INITIAL_INVALID_INPUT) error stop "duplicate spatial base"
+        if (status /= SOLVE_INVALID_INPUT) error stop "duplicate spatial base"
     end subroutine
 
     subroutine check_documented_example()
@@ -449,9 +450,9 @@ contains
             quaternion(0.3d0,[0.0d0,1.0d0,0.0d0]))
         base(1)%linear_velocity = [0.2d0,-0.1d0,0.3d0]
         base(1)%angular_velocity = [0.1d0,0.2d0,-0.3d0]
-        call initialize_spatial_state(assembly, model, [0.3d0,0.25d0], &
+        call solver%assemble(assembly, model, [0.3d0,0.25d0], &
             [1,2], [0.3d0,0.25d0], [0.4d0,0.1d0], q, v, status, bases=base)
-        if (status /= INITIAL_SUCCESS) error stop "documented spatial initialization"
+        if (status /= SOLVE_SUCCESS) error stop "documented spatial initialization"
         call solve_linkage(model, [0.0d0,0.01d0,0.02d0], q, v, samples, code)
         if (code%code /= SOLVE_SUCCESS .or. samples%count() /= 3) &
             error stop "documented spatial solve"

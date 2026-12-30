@@ -15,7 +15,6 @@ module linkage_planar
     !! Planar revolute mechanisms reduced from spatial body mass properties.
     use iso_fortran_env, only : real64
     use, intrinsic :: ieee_arithmetic, only : ieee_is_finite
-    use lapack, only : dgetrf, dgetrs
     use linkage_rigid_body, only : rigid_body, rigid_pose
     use linkage_quaternions, only : quaternion
     use linkage_joints, only : joint, revolute_joint
@@ -26,16 +25,6 @@ module linkage_planar
     private
     public :: planar_revolute_joint
     public :: planar_mechanism
-    public :: PLANAR_SOLVE_SUCCESS
-    public :: PLANAR_SOLVE_SINGULAR
-    public :: PLANAR_SOLVE_NO_CONVERGENCE
-
-    integer, parameter :: PLANAR_SOLVE_SUCCESS = 0
-        !! Closure converged within the requested tolerance.
-    integer, parameter :: PLANAR_SOLVE_SINGULAR = 1
-        !! The selected unknowns yielded a singular Newton system.
-    integer, parameter :: PLANAR_SOLVE_NO_CONVERGENCE = 2
-        !! The iteration or line search could not converge.
 
     type :: planar_revolute_joint
         !! A revolute connection about the world z direction. Body index zero
@@ -80,7 +69,6 @@ module linkage_planar
         procedure :: mass_matrix => planar_mass
         procedure :: applied_force => planar_force
         procedure :: gravity_force
-        procedure :: solve_configuration => planar_solve_configuration
     end type
 
 contains
@@ -493,87 +481,5 @@ contains
             diagonal(k+3) = this%bodies(i)%inertia(3,3)
         end do
     end function
-
-! ------------------------------------------------------------------------------
-    subroutine planar_solve_configuration(this, q, free, tolerance, &
-        max_iterations, status, t)
-        !! Solve closure with specified free coordinates using damped Newton.
-        !! Other coordinates remain fixed. On failure q remains unchanged and
-        !! status reports singularity or nonconvergence. Invalid inputs cause
-        !! error stop. The starting estimate selects the assembly branch.
-        class(planar_mechanism), intent(in) :: this
-            !! Initialized mechanism.
-        real(real64), intent(inout) :: q(:)
-            !! Initial estimate; replaced by a solution only on success.
-        integer, intent(in) :: free(:)
-            !! Distinct one-based unknown indices, one per constraint.
-        real(real64), intent(in) :: tolerance
-            !! Positive finite absolute infinity-norm closure tolerance.
-        integer, intent(in) :: max_iterations
-            !! Positive maximum number of Newton updates.
-        integer, intent(out) :: status
-            !! One of the PLANAR_SOLVE_* status constants.
-        real(real64), intent(in), optional :: t
-            !! Prescribed motion time, default zero.
-        real(real64) :: current(size(q)), trial(size(q)), scale, old_norm
-        real(real64) :: g(size(free)), gt(size(free))
-        real(real64) :: jac(size(free),size(q)), lu(size(free),size(free))
-        real(real64) :: step(size(free),1)
-        integer :: pivots(size(free)), i, j, iter, info, search
-
-        call check_coordinates(this, q)
-        if (size(free) /= this%constraint_count() .or. &
-            size(free) > size(q)) &
-            error stop "planar configuration: incorrect unknown count"
-        if (.not.ieee_is_finite(tolerance) .or. tolerance <= 0.0d0 .or. &
-            max_iterations <= 0) &
-            error stop "planar configuration: invalid solver settings"
-        do i = 1, size(free)
-            if (free(i) < 1 .or. free(i) > size(q)) &
-                error stop "planar configuration: invalid unknown index"
-            do j = 1, i - 1
-                if (free(i) == free(j)) &
-                    error stop "planar configuration: duplicate unknown index"
-            end do
-        end do
-        current = q
-        status = PLANAR_SOLVE_NO_CONVERGENCE
-        do iter = 0, max_iterations
-            call this%constraints(current, g, t)
-            old_norm = maxval(abs(g))
-            if (old_norm <= tolerance) then
-                q = current
-                status = PLANAR_SOLVE_SUCCESS
-                return
-            end if
-            if (iter == max_iterations) return
-            call this%jacobian(current, jac)
-            lu = jac(:,free)
-            step(:,1) = -g
-            call dgetrf(size(free), size(free), lu, size(free), pivots, info)
-            if (info /= 0) then
-                status = PLANAR_SOLVE_SINGULAR
-                return
-            end if
-            call dgetrs('N', size(free), 1, lu, size(free), pivots, &
-                step, size(free), info)
-            if (info /= 0 .or. .not.all(ieee_is_finite(step))) then
-                status = PLANAR_SOLVE_SINGULAR
-                return
-            end if
-            scale = 1.0d0
-            do search = 1, 25
-                trial = current
-                trial(free) = current(free) + scale * step(:,1)
-                if (all(ieee_is_finite(trial))) then
-                    call this%constraints(trial, gt, t)
-                    if (maxval(abs(gt)) < old_norm) exit
-                end if
-                scale = 0.5d0 * scale
-            end do
-            if (search > 25) return
-            current = trial
-        end do
-    end subroutine
 ! ------------------------------------------------------------------------------
 end module

@@ -29,6 +29,7 @@ module linkage_spatial_joints
     contains
         procedure :: evaluate
         procedure :: gradient
+        procedure :: coordinate
     end type
 
 contains
@@ -73,18 +74,18 @@ contains
     end function
 
 ! ------------------------------------------------------------------------------
-    subroutine residual(this, state, g)
-        !! Evaluate the permitted-motion complement in attachment A's axes.
-        !! Normalize only the geometric map: independent norm rows constrain
-        !! the original coordinates even during off-manifold Newton trials.
+    subroutine attachments(this, state, orientation, delta)
+        !! World orientations of both attachment frames and the separation of
+        !! their origins, A minus B.
         class(spatial_connection), intent(in) :: this
             !! Joint with normalized local orientations.
         type(hyperdual), intent(in) :: state(7,2)
             !! Seeded mass-center pose of each side; ground is identity.
-        type(hyperdual), intent(out), dimension(:) :: g
-            !! Local residuals, translations first then orientation.
-        type(hyperdual) :: p(4), f(4), orientation(4,2), offset(3)
-        type(hyperdual) :: r(3,2), delta(3), relative(4), length
+        type(hyperdual), intent(out) :: orientation(4,2)
+            !! World quaternion of each attachment frame.
+        type(hyperdual), intent(out) :: delta(3)
+            !! World separation of the attachment origins.
+        type(hyperdual) :: p(4), f(4), offset(3), r(3,2), length
         integer :: i, j
 
         f = hyperdual(0.0d0, 0.0d0, 0.0d0, 0.0d0)
@@ -100,10 +101,179 @@ contains
             offset%x = this%frame(i)%position
             r(:,i) = rotate_vector(p, offset)
         end do
-        p = conjugate(orientation(:,1))
         do i = 1, 3
             delta(i) = (state(i,1) - state(i,2)) + (r(i,1) - r(i,2))
         end do
+    end subroutine
+
+! ------------------------------------------------------------------------------
+    subroutine joint_measure( &
+        this, &
+        state, &
+        part, &
+        alternate, &
+        value, &
+        is_angle, &
+        valid &
+    )
+        !! One local joint coordinate in the joint%motion chart. Unsupported
+        !! joint kinds are reported through valid.
+        class(spatial_connection), intent(in) :: this
+            !! Joint with normalized local orientations.
+        type(hyperdual), intent(in) :: state(7,2)
+            !! Seeded mass-center pose of each side; ground is identity.
+        integer, intent(in) :: part
+            !! One-based coordinate within the joint.
+        logical, intent(in) :: alternate
+            !! Select the second spherical Euler branch.
+        type(hyperdual), intent(out) :: value
+            !! The coordinate and its seeded derivatives.
+        logical, intent(out) :: is_angle
+            !! True for a periodic coordinate.
+        logical, intent(out) :: valid
+            !! False where the chart is singular.
+        type(hyperdual) :: orientation(4,2), delta(3), inverse(4)
+        type(hyperdual) :: relative(4), position(3), c
+        type(hyperdual) :: s, x, y, z
+        logical :: singular
+        real(real64), parameter :: pi = acos(-1.0d0), chart = 1.0d-8
+
+        value = hyperdual(0.0d0, 0.0d0, 0.0d0, 0.0d0)
+        is_angle = .false.
+        valid = .false.
+        singular = .false.
+        call attachments(this, state, orientation, delta)
+        inverse = conjugate(orientation(:,1))
+        position = rotate_vector(inverse, delta)
+        relative = product(inverse, orientation(:,2))
+        s = relative(1)
+        x = relative(2)
+        y = relative(3)
+        z = relative(4)
+        select case (this%edge%kind)
+        case (revolute_joint, cylindrical_joint, planar_joint)
+            if (this%edge%kind == cylindrical_joint .and. part == 2) then
+                value = -position(3)
+            else if (this%edge%kind == planar_joint .and. part <= 2) then
+                value = -position(part)
+            else
+                call angle(2.0d0*(x*y + s*z), s*s + x*x - y*y - z*z)
+            end if
+        case (prismatic_joint)
+            value = -position(3)
+        case (universal_joint)
+            if (part == 1) then
+                call angle(2.0d0*(y*z + s*x), s*s - x*x + y*y - z*z)
+            else
+                call angle(2.0d0*(x*z + s*y), s*s + x*x - y*y - z*z)
+            end if
+        case (spherical_joint)
+            is_angle = .true.
+            associate (r11 => s*s + x*x - y*y - z*z, r21 => 2.0d0*(x*y + s*z))
+                c = r11*r11 + r21*r21
+            end associate
+            if (c%x < chart**2) return
+            c = sqrt(c)
+            select case (part)
+            case (1)
+                value = atan2(2.0d0*(x*y + s*z), s*s + x*x - y*y - z*z)
+            case (2)
+                value = atan2(2.0d0*(s*y - x*z), c)
+            case (3)
+                value = atan2(2.0d0*(y*z + s*x), s*s - x*x - y*y + z*z)
+            end select
+            if (alternate) then
+                if (part == 2) value = -value
+                value%x = value%x + pi
+                value%x = atan2(sin(value%x), cos(value%x))
+            end if
+        case default
+            return
+        end select
+        valid = .not.singular
+    contains
+        subroutine angle(sine, cosine)
+            !! Set the host's value to atan2(sine, cosine) unless undefined.
+            type(hyperdual), intent(in) :: sine
+                !! Scaled sine of the angle.
+            type(hyperdual), intent(in) :: cosine
+                !! Scaled cosine of the angle.
+
+            is_angle = .true.
+            singular = hypot(sine%x, cosine%x) < chart
+            if (.not.singular) value = atan2(sine, cosine)
+        end subroutine
+    end subroutine
+
+! ------------------------------------------------------------------------------
+    subroutine coordinate( &
+        this, &
+        q, &
+        part, &
+        alternate, &
+        value, &
+        is_angle, &
+        valid, &
+        jac &
+    )
+        !! Evaluate a joint coordinate and its analytic endpoint gradient.
+        class(spatial_connection), intent(in) :: this
+            !! Compiled connection.
+        real(real64), intent(in), dimension(:) :: q
+            !! Coordinates with nondegenerate quaternions.
+        integer, intent(in) :: part
+            !! One-based coordinate within the joint.
+        logical, intent(in) :: alternate
+            !! Select the second spherical Euler branch.
+        real(real64), intent(out) :: value
+            !! Joint coordinate.
+        logical, intent(out) :: is_angle
+            !! True for a periodic coordinate.
+        logical, intent(out) :: valid
+            !! False where the chart is singular.
+        real(real64), intent(out), optional :: jac(7,2)
+            !! Derivatives per side, zero if invalid; ground columns are
+            !! unused.
+        type(hyperdual) :: state(7,2), x
+        integer :: i, side
+        logical :: unused(2)
+
+        call gather(this, q, state)
+        call joint_measure(this, state, part, alternate, x, is_angle, valid)
+        value = x%x
+        if (.not.present(jac)) return
+        jac = 0.0d0
+        if (.not.valid) return
+        do side = 1, 2
+            do i = 1, 7, 2
+                state(i,side)%dx = 1.0d0
+                if (i < 7) state(i+1,side)%dy = 1.0d0
+                call joint_measure(this, state, part, alternate, x, &
+                    unused(1), unused(2))
+                jac(i,side) = x%dx
+                if (i < 7) jac(i+1,side) = x%dy
+                state(:,side)%dx = 0.0d0
+                state(:,side)%dy = 0.0d0
+            end do
+        end do
+    end subroutine
+
+! ------------------------------------------------------------------------------
+    subroutine residual(this, state, g)
+        !! Evaluate the permitted-motion complement in attachment A's axes.
+        !! Normalize only the geometric map: independent norm rows constrain
+        !! the original coordinates even during off-manifold Newton trials.
+        class(spatial_connection), intent(in) :: this
+            !! Joint with normalized local orientations.
+        type(hyperdual), intent(in) :: state(7,2)
+            !! Seeded mass-center pose of each side; ground is identity.
+        type(hyperdual), intent(out), dimension(:) :: g
+            !! Local residuals, translations first then orientation.
+        type(hyperdual) :: p(4), orientation(4,2)
+        type(hyperdual) :: delta(3), relative(4), length
+
+        call attachments(this, state, orientation, delta)
+        p = conjugate(orientation(:,1))
         if (this%measure == frame_distance) then
             length = delta(1)*delta(1) + delta(2)*delta(2) + delta(3)*delta(3)
             if (length%x <= 0.0d0) error stop "element: coincident frames"
