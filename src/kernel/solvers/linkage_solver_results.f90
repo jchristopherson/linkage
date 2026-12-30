@@ -7,6 +7,7 @@ module linkage_solver_results
     use, intrinsic :: ieee_arithmetic, only : ieee_is_finite
     use diffeq_containers, only : ode_results, ode_results_statistics
     use linkage_planar, only : planar_mechanism, planar_revolute_joint
+    use linkage_joints, only : revolute_joint, prismatic_joint
     use linkage_spatial, only : spatial_mechanism, angular_velocity
     use linkage_quaternions, only : quaternion
     use linkage_reactions, only : joint_reaction, recover_joint_reaction
@@ -35,6 +36,7 @@ module linkage_solver_results
         procedure :: joint_moment_history
         procedure :: element_effort
         procedure :: joint_angle
+        procedure :: joint_slide
         procedure :: body_position
         procedure :: body_velocity
         procedure :: body_acceleration
@@ -106,6 +108,36 @@ contains
         class(linkage_results), intent(in) :: this
             !! Snapshot to inspect.
         n = this%solution%count()
+    end function
+
+! ------------------------------------------------------------------------------
+    function joint_slide(this, id) result(displacement)
+        !! Signed translation of B along A's prismatic axis at each sample.
+        class(linkage_results), intent(in) :: this
+        integer, intent(in) :: id
+        real(real64), allocatable :: displacement(:)
+        real(real64), allocatable :: state(:)
+        real(real64) :: gradient(this%n)
+        type(planar_revolute_joint) :: edge
+        integer :: i
+
+        if (this%count() == 0) error stop "results: not initialized"
+        allocate(displacement(this%count()))
+        if (allocated(this%spatial)) then
+            do i = 1, this%count()
+                state = this%solution%selected_state(i)
+                displacement(i) = this%spatial%joint_slide(id,state(:this%n))
+            end do
+        else
+            edge = this%model%get_joint(id)
+            if (edge%kind /= prismatic_joint) &
+                error stop "results: expected prismatic joint"
+            do i = 1, this%count()
+                state = this%solution%selected_state(i)
+                call this%model%joint_coordinate(id,state(:this%n), &
+                    displacement(i),gradient)
+            end do
+        end if
     end function
 
 ! ------------------------------------------------------------------------------
@@ -294,6 +326,7 @@ contains
             return
         end if
         edge = this%model%get_joint(id)
+        if (edge%kind /= revolute_joint) error stop "results: expected revolute joint"
         a = edge%orientation_a%to_matrix()
         offset = matmul(transpose(a), edge%orientation_b%to_matrix())
         angle = 0.0d0

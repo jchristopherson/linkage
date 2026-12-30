@@ -47,6 +47,7 @@ module linkage_spatial
         procedure :: acceleration
         procedure :: joint_load
         procedure :: joint_angle
+        procedure :: joint_slide
         procedure :: energy
     end type
 
@@ -657,6 +658,24 @@ contains
         relative = conjg(p(1))*p(2)
         angle = atan2(2.0d0*relative%w*relative%z, &
             relative%w**2 - relative%z**2)
+    end function
+
+! ------------------------------------------------------------------------------
+    function joint_slide(this, id, q) result(displacement)
+        !! Signed prismatic translation of attachment B along A's local z.
+        class(spatial_mechanism), intent(in) :: this
+        integer, intent(in) :: id
+        real(real64), intent(in) :: q(:)
+        real(real64) :: displacement
+        logical :: is_angle, valid
+
+        call check_state(this, q)
+        if (id < 1 .or. id > size(this%joints)) &
+            error stop "spatial: invalid joint index"
+        if (this%joints(id)%edge%kind /= prismatic_joint) &
+            error stop "spatial: expected prismatic joint"
+        call this%joints(id)%coordinate(q,1,.false.,displacement,is_angle,valid)
+        if (.not.valid) error stop "spatial: invalid joint coordinate"
     end function
 
 ! ------------------------------------------------------------------------------

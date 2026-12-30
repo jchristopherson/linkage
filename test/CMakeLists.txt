@@ -1,4 +1,4 @@
-foreach(suite IN ITEMS quaternions rotation mechanism planar_dae spatial_dae
+foreach(suite IN ITEMS quaternions rotation mechanism planar_dae planar_slider spatial_dae
         elements variational simple joint_initial solver constraint robotics)
     add_executable(linkage_${suite}_tests
         test_support.f90
@@ -26,6 +26,9 @@ set_tests_properties(linkage.invalid_frame PROPERTIES
 add_test(NAME linkage.tilted_axis COMMAND linkage_mechanism_tests axis)
 set_tests_properties(linkage.tilted_axis PROPERTIES
     PASS_REGULAR_EXPRESSION "planar reduction: incompatible revolute axes")
+add_test(NAME linkage.invalid_slider_axes COMMAND linkage_planar_slider_tests invalid_axes)
+set_tests_properties(linkage.invalid_slider_axes PROPERTIES
+    PASS_REGULAR_EXPRESSION "planar reduction: incompatible prismatic axes")
 add_test(NAME linkage.invalid_inertia COMMAND linkage_mechanism_tests inertia)
 set_tests_properties(linkage.invalid_inertia PROPERTIES
     PASS_REGULAR_EXPRESSION "rigid body: inertia not positive definite")

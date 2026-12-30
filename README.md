@@ -40,13 +40,12 @@ avoid redundant constraints and check for singular configurations.
 - **Robotics:** Describe a fixed-base serial chain with
   [standard or modified Denavit-Hartenberg parameters](src/application/robotics/README.md),
   compute tool poses, and build a physical mechanism for dynamics.
-- **Planar (2D):** Motion is in the xy plane with revolute pins about z.
-  Use this reduction for pin-jointed mechanisms such as four-bars. It
-  supports both position closure and time integration.
+- **Planar (2D):** Motion is in the xy plane with revolute pins about z and
+  prismatic sliders along an in-plane axis. Use this reduction for four-bars
+  and slider-cranks. It supports position closure and time integration.
 - **Spatial (3D):** Use fixed, revolute, prismatic, cylindrical, universal,
   spherical or planar joints. A planar *joint* allows two translations and
-  one rotation in a spatial model. It does not select the 2D solver. For
-  example, use a spatial prismatic joint for a slider. See the
+  one rotation in a spatial model. It does not select the 2D solver. See the
   [local axes and allowed motions](src/kernel/README.md#joint-conventions).
 
 ### Loads, motors and prescribed motion
@@ -61,7 +60,7 @@ rotation; prescribe rotation to calculate the required torque.
 | Torsional spring, damper or rotary motor | Set `hinge` to the index of a revolute joint. Torque acts about its local z axis. |
 | Constant or controlled effort | Use an `effort_motor` law; set its `command(t,position,speed)` callback for a time history or feedback law. |
 | Compliant joint stops | Attach a `compliant_stop` to a revolute or prismatic joint, with separate elements for the lower and upper stops. |
-| Prescribed motion | Supply a `motion_constraint` with a `profile` returning `[position,speed,acceleration]` for a frame separation or revolute angle. |
+| Prescribed motion | Supply a `motion_constraint` with a `profile` returning `[position,speed,acceleration]` for a frame separation, revolute angle or signed prismatic translation. |
 
 Use separate elements on the same mount for spring, damper and motor terms.
 The [force law and feedback example](src/kernel/dynamics/README.md#force-elements)
@@ -374,6 +373,7 @@ and [running the benchmarks](benchmarks/README.md) to check your model.
 | [Watt six-bar](#watt-six-bar-linkage) | Initialize a two-loop mechanism in joint space and solve with the simple interface. |
 | [Stewart platform](#stewart-platform) | Drive six linear actuators and observe the platform's six-component motion. |
 | [Planar four-bar](#planar-four-bar-linkage) | Follow one assembly branch through a crank revolution and plot the coupler path. |
+| [Planar slider-crank](#planar-slider-crank) | Close a mixed revolute-prismatic loop and plot slider position through one revolution. |
 | [Conical pendulum](#spatial-conical-pendulum) | Recover the support force of a spherical joint in three dimensions. |
 | [Compliant arm](#two-link-arm-with-a-driven-shoulder-and-a-spring-damped-elbow) | Separate drive torque, spring torque, damping and bearing loads. |
 | [Pendulum solver comparison](#one-pendulum-two-integrators-bdf-and-variational) | Solve one model twice and distinguish phase error from constraint drift. |
@@ -725,6 +725,29 @@ orientation one turn later. Leaving the angles unwrapped shows that motion
 without a discontinuity. The other two joints reverse direction and return
 to their initial angles.
 
+### Planar slider-crank
+
+The [slider-crank example](examples/planar_slider_crank.f90) connects a
+1 m crank and a 2 m connecting rod to a slider on a horizontal guide. Three
+revolute joints and one prismatic joint form the closed loop. The diagram
+shows the configuration at a crank angle of 45 degrees.
+
+![Slider-crank with a one-meter crank, two-meter connecting rod, and horizontal slider guide](examples/images/slider_crank_layout.svg)
+
+The example specifies the crank angle and solves for the remaining body
+coordinates at 5-degree intervals, reusing each solution as the next guess.
+This is a kinematic sweep, not a dynamic simulation. For this assembly
+branch, the slider's position is
+
+$$
+x(\theta) = \cos\theta + \sqrt{4-\sin^2\theta}\quad\mathrm{m}.
+$$
+
+![Slider position falls from three meters to one meter and returns over a full revolution](examples/images/slider_crank.png)
+
+The slider moves from 3 m to 1 m and back as the crank makes one revolution.
+The example checks every computed position against the equation above.
+
 ### Reproducing the plots
 
 Install [Gnuplot](https://gnuplot.info/) with PNG support and put `gnuplot`
@@ -735,12 +758,13 @@ using a single-configuration generator such as Ninja:
 
 ```sh
 cmake -S . -B build -G Ninja -DBUILD_LINKAGE_EXAMPLES=ON
-cmake --build build --target solver_comparison compliant_arm conical_pendulum planar_four_bar watt_linkage stewart_platform
+cmake --build build --target solver_comparison compliant_arm conical_pendulum planar_four_bar planar_slider_crank watt_linkage stewart_platform
 cd examples/images
 ../../build/examples/solver_comparison
 ../../build/examples/compliant_arm
 ../../build/examples/conical_pendulum
 ../../build/examples/planar_four_bar
+../../build/examples/planar_slider_crank
 ../../build/examples/watt_linkage
 ../../build/examples/stewart_platform
 ```
@@ -751,3 +775,4 @@ produces `solver_comparison.png` and `solver_differences.png`. The arm produces
 the executables have the `.exe` extension. The Watt example produces
 `watt_angles.png` and `watt_path.png`.
 The Stewart example produces `stewart_motion.png` and `stewart_actuators.png`.
+The slider-crank example produces `slider_crank.png`.

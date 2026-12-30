@@ -3,7 +3,8 @@
 ## Simple solver and joint-space initialization
 
 The `assemble` method of any [nonlinear solver](#nonlinear-solvers) builds
-a planar model and consistent physical state from a revolute-joint assembly:
+a planar model and consistent physical state from a revolute- and
+prismatic-joint assembly:
 
 ```fortran
 type(linkage_newton_solver) :: solver
@@ -18,13 +19,15 @@ if (result%code /= SOLVE_SUCCESS) then
 end if
 ```
 
-`guesses` supplies one relative angle in radians per joint, in assembly
+`guesses` supplies one relative angle in radians or signed slider displacement
+per joint, in assembly
 order. It seeds a spanning-tree pose; the initial estimate selects the
 branch of a closed loop. `joint_ids`, `angles`, and `speeds` specify
 joint coordinates and rates. For a grounded model with independent constraint
 rows, normally supply the number of body coordinates minus the number of
 constraints, including prescribed-motion rows. Angles use the same directed attachment-frame
-convention as `history%joint_angle`. The initial time defaults to zero
+convention as `history%joint_angle`. Prismatic coordinates measure B's
+displacement along A's local z axis. The initial time defaults to zero
 and must match the first solver output time when drives are present.
 The initializer solves closure and velocity constraints, including
 prescribed-motion rates. It returns unallocated `q` and `v` on failure;
@@ -138,11 +141,28 @@ and partial solver histories, use the advanced interfaces below.
 
 `configure_planar_dae` connects a `planar_mechanism` to diffeq's
 `ggl_container`. This is a stabilized index-1 formulation for
-holonomic constraints, with state `[q, v, lambda, mu]`. Each revolute joint
-contributes two constraints. Constraints must be independent and the supplied
-initial `q` and `v` must satisfy both position and velocity constraints.
+holonomic constraints, with state `[q, v, lambda, mu]`. Each revolute or
+prismatic joint contributes two constraints. Constraints must be independent
+and the supplied initial `q` and `v` must satisfy position and velocity constraints.
 Multipliers must be initialized before integration. Stabilization does not
 project output onto the constraint manifold.
+
+For a prismatic joint, the local z axes of both attachment frames lie in the
+xy plane and their orientations must be made coincident by a rotation about
+world z. Rotate the frames' local z onto the desired sliding axis (for
+example, `quaternion(pi/2, [0.0d0,1.0d0,0.0d0])` for world x when the
+body angle is zero). If $p_A$ and $p_B$ are world attachment positions and
+$n_A$ is the in-plane normal to A's sliding axis, the two constraints are
+$n_A^\mathsf{T}(p_B-p_A)=0$ and zero relative attachment-frame rotation.
+The axis follows body A, including when both bodies move. The angular
+residual uses the principal relative rotation; it is discontinuous at a
+half turn away from the closed configuration.
+
+The [slider-crank example](../../../examples/planar_slider_crank.f90) builds
+three revolute joints and one prismatic joint. Direct planar initialization
+also accepts `planar_prismatic_joint(body_a, body_b, point_a, point_b,
+orientation_a, orientation_b)` in an array of the existing
+`planar_revolute_joint` type.
 
 Continuing the four-bar example in [kernel](../kernel/README.md), add these
 declarations alongside the earlier `use` and declaration statements:
@@ -470,6 +490,8 @@ The planar configuration solver accepts `t=` (default zero); it solves
 positions only. A spatial angle target can cross the principal angle cut:
 the residual compares the nearest equivalent rotation. Keep initial guesses
 close to the intended branch and prescribed frame separations positive.
+Set `drive%joint_id` to a prismatic joint to prescribe its signed translation;
+unlike frame separation, this coordinate may be zero or negative.
 
 This rotor has unit inertia, no gravity, and a 3 N·m/rad spring in parallel
 with a prescribed drive. At time zero its angle is 1 rad and its speed is
@@ -792,6 +814,7 @@ copied, so the integrator and original arrays may be reused.
 | `body_acceleration(id)` | `[ax_cm, ay_cm, alpha_z]` from applied loads and constraint reactions |
 | `element_effort(id)` | Signed effort: applied elements in input order, followed by prescribed motions in input order |
 | `joint_angle(id)` | B relative to A about A's local z axis, in radians, retaining body turns and including the principal frame offset |
+| `joint_slide(id)` | Signed displacement of B along A's prismatic axis |
 | `joint_reaction(id, sample)` | Force and moment at one output point |
 | `joint_force_history(id)`, `joint_moment_history(id)` | Three Cartesian components per sample; see [sides, axes and references](../dynamics/README.md) |
 | `kinetic_energy()`, `potential_energy()` | Kinetic energy and combined gravitational and elastic potential per sample |

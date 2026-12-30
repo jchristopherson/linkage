@@ -12,25 +12,26 @@
 ! implied, including but not limited to the warranties of merchantability,
 ! fitness for a particular purpose and noninfringement.
 module linkage_planar
-    !! Planar revolute mechanisms reduced from spatial body mass properties.
+    !! Planar revolute and prismatic mechanisms.
     use iso_fortran_env, only : real64
     use, intrinsic :: ieee_arithmetic, only : ieee_is_finite
     use linkage_rigid_body, only : rigid_body, rigid_pose
     use linkage_quaternions, only : quaternion
-    use linkage_joints, only : joint, revolute_joint
+    use linkage_joints, only : joint, revolute_joint, prismatic_joint
     use linkage_constraint_rows, only : constraint_row, CONSTRAINT_JOINT
     use linkage_mechanism, only : mechanism
-    use linkage_elements, only : element_set
+    use linkage_elements, only : element_set, planar_projection
     use linkage_rotation, only : rotate_z
     implicit none
     private
     public :: planar_revolute_joint
+    public :: planar_prismatic_joint
     public :: planar_mechanism
 
     type :: planar_revolute_joint
-        !! A revolute connection about the world z direction. Body index zero
-        !! is ground; otherwise indices are one-based. Attachment points use
-        !! their body's frame, or world coordinates for ground.
+        !! Planar joint definition. The historical name is retained for
+        !! compatibility; planar_prismatic_joint constructs a slider.
+        !! Body zero is ground. Attachment points use body or world axes.
         integer :: body_a = 0
             !! One-based index of the first body, or zero for ground.
         integer :: body_b = 0
@@ -44,7 +45,9 @@ module linkage_planar
             !! Attachment axes in A, or world axes for a ground attachment.
         type(quaternion) :: orientation_b = quaternion(1.0d0, 0.0d0, &
             0.0d0, 0.0d0)
-            !! Attachment axes in B. Both local z axes must match.
+            !! Attachment axes in B.
+        integer :: kind = revolute_joint
+            !! Joint kind; use planar_prismatic_joint for a slider.
     end type
 
     type, extends(element_set) :: planar_mechanism
@@ -65,6 +68,8 @@ module linkage_planar
         procedure :: characteristic_length => planar_characteristic_length
         procedure :: get_joint => planar_get_joint
         procedure :: moment_arm => planar_moment_arm
+        procedure :: slide_geometry => planar_slide_geometry
+        procedure :: joint_coordinate => planar_joint_coordinate
         procedure :: mass_diagonal => planar_mass_diagonal
         procedure :: constraints => planar_constraints
         procedure :: jacobian => planar_jacobian
@@ -78,8 +83,8 @@ contains
 ! ------------------------------------------------------------------------------
     subroutine reduce_mechanism(this, model)
         !! Reduce a spatial model to xy motion with mass centers at world
-        !! z = 0. Only revolute joints with matching normal axes and coplanar
-        !! attachments are supported. Incompatible geometry causes error stop.
+        !! z = 0. Revolute and in-plane prismatic joints are supported.
+        !! Incompatible geometry causes error stop.
         class(planar_mechanism), intent(inout) :: this
             !! Independent planar snapshot in the original body/joint order.
         type(mechanism), intent(in) :: model
@@ -97,8 +102,8 @@ contains
         end do
         do i = 1, size(joints)
             edge = model%get_joint(i)
-            if (edge%kind /= revolute_joint) &
-                error stop "planar reduction: expected a revolute joint"
+            if (edge%kind /= revolute_joint .and. edge%kind /= prismatic_joint) &
+                error stop "planar reduction: unsupported joint"
             a = model%get_frame(edge%body_a, edge%frame_a)
             b = model%get_frame(edge%body_b, edge%frame_b)
             joints(i) = planar_revolute_joint( &
@@ -107,7 +112,8 @@ contains
                 a%position, &
                 b%position, &
                 a%orientation, &
-                b%orientation &
+                b%orientation, &
+                edge%kind &
             )
         end do
         gravity = model%get_gravity()
@@ -129,7 +135,7 @@ contains
         real(real64), intent(in) :: gravity(2)
             !! Uniform world acceleration in the xy plane.
         real(real64), parameter :: tol = 64.0d0 * epsilon(1.0d0)
-        real(real64) :: ra(3,3), rb(3,3)
+        real(real64) :: ra(3,3), rb(3,3), relative(3,3)
         integer :: i
 
         if (size(bodies) == 0) error stop "planar mechanism: empty bodies"
@@ -153,15 +159,40 @@ contains
                 rigid_pose(joints(i)%point_a, joints(i)%orientation_a))
             rb = check_attachment(bodies, joints(i)%body_b, &
                 rigid_pose(joints(i)%point_b, joints(i)%orientation_b))
-            if (norm2(ra(1:2,3)) > tol .or. norm2(rb(1:2,3)) > tol .or. &
-                ra(3,3)*rb(3,3) < 0.0d0) &
-                error stop "planar reduction: incompatible revolute axes"
+            select case (joints(i)%kind)
+            case (revolute_joint)
+                if (norm2(ra(1:2,3)) > tol .or. norm2(rb(1:2,3)) > tol .or. &
+                    ra(3,3)*rb(3,3) < 0.0d0) &
+                    error stop "planar reduction: incompatible revolute axes"
+            case (prismatic_joint)
+                relative = matmul(ra, transpose(rb))
+                if (abs(ra(3,3)) > tol .or. abs(rb(3,3)) > tol .or. &
+                    norm2(relative(3,1:2)) > tol .or. &
+                    norm2(relative(1:2,3)) > tol .or. &
+                    abs(relative(3,3)-1.0d0) > tol) &
+                    error stop "planar reduction: incompatible prismatic axes"
+            case default
+                error stop "planar reduction: unsupported joint"
+            end select
         end do
         this%bodies = bodies
         this%joints = joints
         this%gravity = gravity
         this%element_set = element_set()
     end subroutine
+
+! ------------------------------------------------------------------------------
+    function planar_prismatic_joint(body_a, body_b, point_a, point_b, &
+        orientation_a, orientation_b) result(edge)
+        !! Construct a slider; attachment local z is the positive slide axis.
+        integer, intent(in) :: body_a, body_b
+        real(real64), intent(in) :: point_a(3), point_b(3)
+        type(quaternion), intent(in) :: orientation_a, orientation_b
+        type(planar_revolute_joint) :: edge
+
+        edge = planar_revolute_joint(body_a, body_b, point_a, point_b, &
+            orientation_a, orientation_b, prismatic_joint)
+    end function
 
 ! ------------------------------------------------------------------------------
     function check_attachment(bodies, body, frame) result(rotation)
@@ -202,7 +233,7 @@ contains
 
 ! ------------------------------------------------------------------------------
     function planar_moment_arm(this, id, q, on_a) result(r)
-        !! World offset from mass center to pin. Ground has no mass center.
+        !! World offset from mass center to attachment. Ground has no mass center.
         !! Invalid indices, ground or invalid coordinates cause error stop.
         class(planar_mechanism), intent(in) :: this
             !! Initialized planar model.
@@ -235,7 +266,7 @@ contains
 
 ! ------------------------------------------------------------------------------
     function planar_constraint_count(this) result(n)
-        !! Two rows per pin plus one per prescribed actuator.
+        !! Two rows per joint plus one per prescribed actuator.
         class(planar_mechanism), intent(in) :: this
         integer :: n
         n = 0
@@ -278,13 +309,80 @@ contains
                     component=j, &
                     body_a=this%joints(i)%body_a, &
                     body_b=this%joints(i)%body_b, &
-                    joint_kind=revolute_joint, &
-                    is_length=.true. &
+                    joint_kind=this%joints(i)%kind, &
+                    is_length=this%joints(i)%kind == revolute_joint .or. j == 1 &
                 )
             end do
         end do
         call this%map_motion_rows(map)
     end function
+
+! ------------------------------------------------------------------------------
+    subroutine planar_slide_geometry(this, id, q, axis, delta)
+        !! World slide axis and attachment separation B minus A.
+        class(planar_mechanism), intent(in) :: this
+        integer, intent(in) :: id
+        real(real64), intent(in) :: q(:)
+        real(real64), intent(out) :: axis(2), delta(2)
+        type(planar_revolute_joint) :: edge
+        real(real64) :: rot(3,3)
+
+        call check_coordinates(this, q)
+        edge = this%get_joint(id)
+        if (edge%kind /= prismatic_joint) error stop "planar: expected slider"
+        rot = edge%orientation_a%to_matrix()
+        if (edge%body_a > 0) rot = matmul(rotate_z(q(3*edge%body_a)), rot)
+        axis = rot(1:2,3)
+        delta = (attachment_origin(edge%body_b, edge%point_b, q) - &
+            attachment_origin(edge%body_a, edge%point_a, q)) + &
+            (arm(this, edge%body_b, edge%point_b, q) - &
+            arm(this, edge%body_a, edge%point_a, q))
+    end subroutine
+
+! ------------------------------------------------------------------------------
+    subroutine planar_joint_coordinate(this, id, q, value, gradient, d, v, mixed)
+        !! Signed joint coordinate and its gradient, with optional curvature.
+        class(planar_mechanism), intent(in) :: this
+        integer, intent(in) :: id
+        real(real64), intent(in) :: q(:)
+        real(real64), intent(out) :: value, gradient(:)
+        real(real64), intent(in), optional :: d(:), v(:)
+        real(real64), intent(out), optional :: mixed
+        type(planar_revolute_joint) :: edge
+        real(real64) :: ra(3,3), rb(3,3), offsets(2,2), s
+
+        call check_coordinates(this, q)
+        if (size(gradient) /= size(q)) error stop "planar: gradient size"
+        if (present(mixed)) then
+            if (.not.present(d) .or. .not.present(v)) &
+                error stop "planar: missing curvature directions"
+            if (size(d) /= size(q) .or. size(v) /= size(q)) &
+                error stop "planar: curvature direction size"
+            if (.not.all(ieee_is_finite(d)) .or. .not.all(ieee_is_finite(v))) &
+                error stop "planar: nonfinite curvature directions"
+        end if
+        edge = this%get_joint(id)
+        ra = edge%orientation_a%to_matrix()
+        rb = edge%orientation_b%to_matrix()
+        if (edge%kind == prismatic_joint) then
+            offsets(:,1) = edge%point_a(1:2)
+            offsets(:,2) = edge%point_b(1:2)
+            if (edge%body_a > 0) offsets(:,1) = offsets(:,1) - &
+                this%bodies(edge%body_a)%center_of_mass(1:2)
+            if (edge%body_b > 0) offsets(:,2) = offsets(:,2) - &
+                this%bodies(edge%body_b)%center_of_mass(1:2)
+            call planar_projection([edge%body_a,edge%body_b], offsets, &
+                ra(1:2,3), q, value, gradient, d, v, mixed)
+        else
+            s = sign(1.0d0, ra(3,3))
+            gradient = 0.0d0
+            if (edge%body_a > 0) gradient(3*edge%body_a) = -s
+            if (edge%body_b > 0) gradient(3*edge%body_b) = s
+            rb = matmul(transpose(ra), rb)
+            value = dot_product(gradient,q) + atan2(rb(2,1),rb(1,1))
+            if (present(mixed)) mixed = 0.0d0
+        end if
+    end subroutine
 
 ! ------------------------------------------------------------------------------
     real(real64) function planar_characteristic_length(this) result(length)
@@ -352,7 +450,7 @@ contains
 
 ! ------------------------------------------------------------------------------
     subroutine planar_constraints(this, q, g, t)
-        !! Evaluate attachment coincidence residuals in joint order. Invalid
+        !! Evaluate joint residuals in joint order. Invalid
         !! coordinates or output dimensions cause error stop.
         class(planar_mechanism), intent(in) :: this
         real(real64), intent(in) :: q(:)
@@ -362,7 +460,7 @@ contains
         real(real64), intent(in), optional :: t
             !! Motion profile time, default zero.
         integer :: i, k, a, b
-        real(real64) :: pa(3), pb(3)
+        real(real64) :: pa(3), pb(3), gradient(size(q)), angle
 
         call check_coordinates(this, q)
         if (size(g) /= this%constraint_count()) &
@@ -373,9 +471,15 @@ contains
             b = this%joints(i)%body_b
             pa = this%joints(i)%point_a
             pb = this%joints(i)%point_b
-            g(k+1:k+2) = (attachment_origin(a, pa, q) - &
-                attachment_origin(b, pb, q)) + &
-                (arm(this, a, pa, q) - arm(this, b, pb, q))
+            if (this%joints(i)%kind == prismatic_joint) then
+                call slider_row(this, i, q, g(k+1), gradient)
+                call slider_angle(this, i, q, angle, gradient)
+                g(k+2) = angle
+            else
+                g(k+1:k+2) = (attachment_origin(a, pa, q) - &
+                    attachment_origin(b, pb, q)) + &
+                    (arm(this, a, pa, q) - arm(this, b, pb, q))
+            end if
         end do
         call this%motion_rows(q, g=g, t=t)
     end subroutine
@@ -390,7 +494,7 @@ contains
         real(real64), intent(out) :: gradient(:,:)
             !! Constraint-count by coordinate-count matrix.
         integer :: i, j, k, row, body, side
-        real(real64) :: r(2), s
+        real(real64) :: r(2), s, value
 
         call check_coordinates(this, q)
         if (size(gradient,1) /= this%constraint_count() .or. &
@@ -399,6 +503,11 @@ contains
         gradient = 0.0d0
         do i = 1, size(this%joints)
             row = 2 * i - 1
+            if (this%joints(i)%kind == prismatic_joint) then
+                call slider_row(this, i, q, value, gradient(row,:))
+                call slider_angle(this, i, q, value, gradient(row+1,:))
+                cycle
+            end if
             do side = 1, 2
                 if (side == 1) then
                     body = this%joints(i)%body_a
@@ -434,7 +543,7 @@ contains
         real(real64), intent(out) :: result(:)
             !! One curvature term per scalar constraint.
         integer :: i, k, body, row
-        real(real64) :: r(2)
+        real(real64) :: r(2), value, gradient(size(q))
 
         call check_coordinates(this, q)
         if (size(direction) /= size(q) .or. size(velocity) /= size(q) .or. &
@@ -446,6 +555,11 @@ contains
         result = 0.0d0
         do i = 1, size(this%joints)
             row = 2 * i - 1
+            if (this%joints(i)%kind == prismatic_joint) then
+                call slider_row(this, i, q, value, gradient, &
+                    direction, velocity, result(row))
+                cycle
+            end if
             body = this%joints(i)%body_a
             if (body > 0) then
                 k = 3 * body
@@ -461,6 +575,52 @@ contains
             end if
         end do
         call this%motion_rows(q, d=direction, v=velocity, curvature=result)
+    end subroutine
+
+! ------------------------------------------------------------------------------
+    subroutine slider_row(this, id, q, value, gradient, d, v, mixed)
+        !! Displacement transverse to the axis attached to side A.
+        class(planar_mechanism), intent(in) :: this
+        integer, intent(in) :: id
+        real(real64), intent(in) :: q(:)
+        real(real64), intent(out) :: value, gradient(:)
+        real(real64), intent(in), optional :: d(:), v(:)
+        real(real64), intent(out), optional :: mixed
+        type(planar_revolute_joint) :: edge
+        real(real64) :: ra(3,3), offsets(2,2), axis(2)
+
+        edge = this%joints(id)
+        ra = edge%orientation_a%to_matrix()
+        axis = [-ra(2,3),ra(1,3)]
+        offsets(:,1) = edge%point_a(1:2)
+        offsets(:,2) = edge%point_b(1:2)
+        if (edge%body_a > 0) offsets(:,1) = offsets(:,1) - &
+            this%bodies(edge%body_a)%center_of_mass(1:2)
+        if (edge%body_b > 0) offsets(:,2) = offsets(:,2) - &
+            this%bodies(edge%body_b)%center_of_mass(1:2)
+        call planar_projection([edge%body_a,edge%body_b], offsets, axis, &
+            q, value, gradient, d, v, mixed)
+    end subroutine
+
+! ------------------------------------------------------------------------------
+    subroutine slider_angle(this, id, q, value, gradient)
+        !! Principal relative body angle minus the attachment-frame offset.
+        class(planar_mechanism), intent(in) :: this
+        integer, intent(in) :: id
+        real(real64), intent(in) :: q(:)
+        real(real64), intent(out) :: value, gradient(:)
+        type(planar_revolute_joint) :: edge
+        real(real64) :: ra(3,3), rb(3,3), relative(3,3)
+
+        edge = this%joints(id)
+        ra = edge%orientation_a%to_matrix()
+        rb = edge%orientation_b%to_matrix()
+        relative = matmul(ra,transpose(rb))
+        gradient = 0.0d0
+        if (edge%body_a > 0) gradient(3*edge%body_a) = -1.0d0
+        if (edge%body_b > 0) gradient(3*edge%body_b) = 1.0d0
+        value = dot_product(gradient,q) - atan2(relative(2,1),relative(1,1))
+        value = atan2(sin(value),cos(value))
     end subroutine
 
 ! ------------------------------------------------------------------------------

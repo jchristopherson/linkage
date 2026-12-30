@@ -9,9 +9,9 @@ module linkage_initial_state
     use linkage_equations, only : nonlinear_equations, SOLVE_SUCCESS, &
         SOLVE_INVALID_INPUT, SOLVE_DISCONNECTED
     use linkage_mechanism, only : mechanism
-    use linkage_joints, only : joint, revolute_joint, spherical_joint
+    use linkage_joints, only : joint, revolute_joint, prismatic_joint, spherical_joint
     use linkage_rigid_body, only : rigid_body, rigid_pose
-    use linkage_planar, only : planar_mechanism, planar_revolute_joint
+    use linkage_planar, only : planar_mechanism
     use linkage_spatial, only : spatial_mechanism, quaternion_rate
     use linkage_spatial_joints, only : spatial_connection
     use linkage_quaternions, only : quaternion, operator(*), conjg
@@ -34,7 +34,7 @@ module linkage_initial_state
     end type
 
     type, extends(nonlinear_equations) :: planar_assembly
-        !! Closure rows, then independent joint angles, then three rows per
+        !! Closure rows, then independent joint coordinates, then three rows per
         !! floating base. The unknowns are [x_cm,y_cm,theta] per body.
         private
         type(planar_mechanism), pointer :: model => null()
@@ -44,7 +44,7 @@ module linkage_initial_state
         integer, allocatable, dimension(:) :: base_bodies
             !! Body ID of each floating base.
         real(real64), allocatable, dimension(:) :: angles
-            !! Requested independent joint angles.
+            !! Requested independent joint angles or slide distances.
         real(real64), allocatable, dimension(:) :: speeds
             !! Requested independent joint rates.
         real(real64), allocatable, dimension(:) :: base_values
@@ -114,15 +114,15 @@ contains
         class(planar_assembly), intent(inout) :: this
             !! Equations to build.
         type(mechanism), intent(in) :: assembly
-            !! Physical mechanism with planar revolute joints.
+            !! Physical mechanism with planar revolute or prismatic joints.
         type(planar_mechanism), intent(inout), target :: model
             !! Initialized from the assembly; must outlive these equations.
         real(real64), intent(in), dimension(:) :: guess
-            !! One angle guess per joint, selecting the loop branches.
+            !! One coordinate guess per joint, selecting the loop branches.
         integer, intent(in), dimension(:) :: joints
-            !! Distinct IDs of the independent revolute joints.
+            !! Distinct IDs of the independent one-degree-of-freedom joints.
         real(real64), intent(in), dimension(:) :: angles
-            !! Requested angle of each independent joint, in radians.
+            !! Requested angle or signed slide of each independent joint.
         real(real64), intent(in), dimension(:) :: speeds
             !! Requested rate of each independent joint.
         real(real64), allocatable, intent(out), dimension(:) :: x
@@ -157,7 +157,7 @@ contains
         end do
         do i = 1, assembly%joint_count()
             edge = assembly%get_joint(i)
-            if (edge%kind /= revolute_joint) return
+            if (edge%kind /= revolute_joint .and. edge%kind /= prismatic_joint) return
         end do
 
         call model%initialize(assembly)
@@ -217,7 +217,7 @@ contains
 
 ! ------------------------------------------------------------------------------
     subroutine planar_evaluate(this, x, f, valid)
-        !! Closure, joint angle and base pose errors at x.
+        !! Closure, joint coordinate and base pose errors at x.
         class(planar_assembly), intent(inout) :: this
             !! Prepared equations.
         real(real64), intent(in), dimension(:) :: x
@@ -226,22 +226,14 @@ contains
             !! One error per equation.
         logical, intent(out) :: valid
             !! Always true; the planar equations are defined everywhere.
-        type(planar_revolute_joint) :: pin
-        real(real64) :: angle, s, offset(3,3), ra(3,3)
+        real(real64) :: value, gradient(size(x))
         integer :: k, m, ia, row
 
         m = this%model%constraint_count()
         call this%model%constraints(x, f(:m), this%time)
         do k = 1, size(this%joints)
-            pin = this%model%get_joint(this%joints(k))
-            ra = pin%orientation_a%to_matrix()
-            offset = matmul(transpose(ra), pin%orientation_b%to_matrix())
-            ! A flipped joint axis reverses the sense of the angle.
-            s = sign(1.0d0, ra(3,3))
-            angle = atan2(offset(2,1),offset(1,1))
-            if (pin%body_a > 0) angle = angle - s*x(3*pin%body_a)
-            if (pin%body_b > 0) angle = angle + s*x(3*pin%body_b)
-            f(m+k) = angle - this%angles(k)
+            call this%model%joint_coordinate(this%joints(k), x, value, gradient)
+            f(m+k) = value - this%angles(k)
         end do
         do k = 1, size(this%base_bodies)
             ia = 3*(this%base_bodies(k)-1)
@@ -260,19 +252,14 @@ contains
             !! Three coordinates per body.
         real(real64), intent(out), dimension(:,:) :: jac
             !! Equation count by unknown count derivatives.
-        type(planar_revolute_joint) :: pin
-        real(real64) :: s, ra(3,3)
+        real(real64) :: value
         integer :: j, k, m, ia, row
 
         m = this%model%constraint_count()
         call this%model%jacobian(x, jac(:m,:))
         jac(m+1:,:) = 0.0d0
         do k = 1, size(this%joints)
-            pin = this%model%get_joint(this%joints(k))
-            ra = pin%orientation_a%to_matrix()
-            s = sign(1.0d0, ra(3,3))
-            if (pin%body_a > 0) jac(m+k,3*pin%body_a) = -s
-            if (pin%body_b > 0) jac(m+k,3*pin%body_b) = s
+            call this%model%joint_coordinate(this%joints(k), x, value, jac(m+k,:))
         end do
         do k = 1, size(this%base_bodies)
             ia = 3*(this%base_bodies(k)-1)

@@ -66,8 +66,7 @@ using the same deflection as the force law.
 side, using `hinge=` for a revolute joint or `joint_id=` for the signed
 translation of a prismatic joint. The latter is attachment B's
 displacement along attachment A's local z axis, not the unsigned distance
-between the frames. Prismatic joints are supported by the spatial model;
-the planar reduction supports revolute joints only.
+between the frames. Both planar and spatial models support prismatic joints.
 
 ```fortran
 type(force_element) :: limits(2)
@@ -290,6 +289,9 @@ moments, but no torque about its free axis. For a slider, the two attachment
 origins can differ: shift both moments to the same point before comparing them.
 
 An ideal **planar** revolute joint transmits a force at its pin but no couple.
+A planar slider transmits transverse force and a couple but no axial force.
+Its attachment points can be separated; compare moments after shifting them
+to the same point.
 `joint_reaction` stores `force(3)` and `moment(3)` in a consistent unit system
 (for example, N and N m). The planar model resolves only in-plane force and
 out-of-plane moment. Zeros in the other components do not predict bearing

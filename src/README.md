@@ -24,7 +24,7 @@ pose%orientation = quaternion(0.5d0, [0.0d0, 0.0d0, 1.0d0])
 point = pose%point_position([1.0d0, 0.0d0, 0.0d0])
 ```
 
-Use the planar reduction for planar pin linkages, especially where the full
+Use the planar reduction for planar pin and slider linkages, especially where the full
 spatial constraints would be redundant. Use the spatial adapter for general
 3D joints with independent rows. Both accept the same optional `elements`
 array on the physical mechanism, regardless of the integration method.

@@ -479,23 +479,23 @@ contains
         time, &
         bases &
     )
-        !! Assemble from one angle guess per joint, then constrain the listed
-        !! independent joint angles and rates. The guesses select loop branches.
+        !! Assemble from one coordinate guess per joint, then constrain the
+        !! listed independent coordinates and rates. Guesses select branches.
         !! On failure q and v are unallocated. Floating components require
         !! exactly one base; combined equations must have full column rank.
         !! Invalid input is reported through status.
         class(nonlinear_solver), intent(inout) :: this
             !! Solver for the position equations.
         type(mechanism), intent(in) :: assembly
-            !! Physical mechanism with planar revolute joints.
+            !! Physical mechanism with planar revolute and prismatic joints.
         type(planar_mechanism), intent(out), target :: model
             !! Analysis model initialized from the assembly.
         real(real64), intent(in), dimension(:) :: guess
-            !! One angle guess per joint.
+            !! One angle or signed slide guess per joint.
         integer, intent(in), dimension(:) :: joints
-            !! IDs of independent revolute joints.
+            !! IDs of independent revolute or prismatic joints.
         real(real64), intent(in), dimension(:) :: angles
-            !! Angle of each independent joint, in radians.
+            !! Angle or signed slide of each independent joint.
         real(real64), intent(in), dimension(:) :: speeds
             !! Rate of each independent joint.
         real(real64), allocatable, intent(out), dimension(:) :: q

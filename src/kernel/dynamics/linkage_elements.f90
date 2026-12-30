@@ -22,6 +22,7 @@ module linkage_elements
     public :: element_set
     public :: motor_command
     public :: motion_profile
+    public :: planar_projection
 
     abstract interface
         function motor_command(t, position, speed) result(effort)
@@ -152,12 +153,16 @@ module linkage_elements
 
     type :: motion_constraint
         !! Prescribed displacement, speed and acceleration on a scalar mount.
+        !! Use joint_id for a signed slider, hinge for a revolute joint, or
+        !! body and frame indices for an unsigned frame distance.
         integer :: hinge = 0
             !! Revolute joint index, or zero for a distance mount.
         integer :: body_a = 0, body_b = 0, frame_a = 1, frame_b = 1
             !! Body and attachment-frame indices for a distance mount.
         procedure(motion_profile), pointer, nopass :: profile => null()
             !! Required profile; must outlive the model and results.
+        integer :: joint_id = 0
+            !! Prismatic joint index for signed axial displacement.
     end type
 
     type :: component
@@ -623,6 +628,7 @@ contains
             this%items(n+i)%element%body_b = motions(i)%body_b
             this%items(n+i)%element%frame_a = motions(i)%frame_a
             this%items(n+i)%element%frame_b = motions(i)%frame_b
+            this%items(n+i)%element%joint_id = motions(i)%joint_id
             this%items(n+i)%motion => motions(i)%profile
             this%items(n+i)%row = i
         end do
@@ -691,7 +697,7 @@ contains
         class(element_set), intent(inout) :: this
             !! Copy of a compiled element set.
         integer, intent(in) :: pins
-            !! Number of planar revolute connections.
+            !! Number of planar two-row connections.
         integer :: i, j
 
         this%stride = 3
@@ -808,6 +814,7 @@ contains
             !! Directional derivative of grad times v.
         real(real64) :: a(3,3), r(3,3), arm(2), tangent(2), delta(2)
         real(real64) :: point(2,size(q)), second(2), unit(2), s, theta
+        real(real64) :: axis(2), offsets(2,2)
         integer :: i, k, ids(2)
 
         ids = [c%edge%body_a, c%edge%body_b]
@@ -820,6 +827,14 @@ contains
             if (ids(2) > 0) grad(3*ids(2)) = s
             x = dot_product(grad,q) + atan2(r(2,1),r(1,1))
             if (present(mixed)) mixed = 0.0d0
+            return
+        end if
+        if (c%measure == joint_slide) then
+            a = c%frame(1)%orientation%to_matrix()
+            axis = a(1:2,3)
+            offsets(:,1) = c%frame(1)%position(1:2)
+            offsets(:,2) = c%frame(2)%position(1:2)
+            call planar_projection(ids, offsets, axis, q, x, grad, d, v, mixed)
             return
         end if
         delta = 0.0d0
@@ -848,6 +863,61 @@ contains
         if (present(mixed)) mixed = dot_product(unit,second) + &
             (dot_product(matmul(point,d), matmul(point,v)) - &
             dot_product(grad,d)*dot_product(grad,v))/x
+    end subroutine
+
+! ------------------------------------------------------------------------------
+    subroutine planar_projection(ids, offsets, axis, q, x, grad, d, v, mixed)
+        !! Signed projection of B minus A onto an axis fixed in A.
+        integer, intent(in) :: ids(2)
+        real(real64), intent(in) :: offsets(2,2), axis(2), q(:)
+        real(real64), intent(out) :: x, grad(:)
+        real(real64), intent(in), optional :: d(:), v(:)
+        real(real64), intent(out), optional :: mixed
+        real(real64) :: delta(2), point(2,size(q)), second(2), arm(2)
+        real(real64) :: origin(2,2), arms(2,2)
+        real(real64) :: u(2), ju(2), s, theta, da, va
+        integer :: i, k
+
+        origin = 0.0d0
+        arms = 0.0d0
+        point = 0.0d0
+        second = 0.0d0
+        do i = 1, 2
+            s = merge(-1.0d0, 1.0d0, i == 1)
+            k = 3*ids(i)
+            arm = s*offsets(:,i)
+            if (k > 0) then
+                theta = q(k)
+                arm = cos(theta)*arm + sin(theta)*[-arm(2),arm(1)]
+                origin(:,i) = q(k-2:k-1)
+                point(1,k-2) = s
+                point(2,k-1) = s
+                point(:,k) = [-arm(2),arm(1)]
+                if (present(mixed)) second = second - arm*d(k)*v(k)
+            end if
+            arms(:,i) = arm
+        end do
+        delta = (origin(:,2)-origin(:,1)) + (arms(:,1)+arms(:,2))
+        u = axis
+        if (ids(1) > 0) then
+            theta = q(3*ids(1))
+            u = cos(theta)*axis + sin(theta)*[-axis(2),axis(1)]
+        end if
+        ju = [-u(2),u(1)]
+        x = dot_product(u,delta)
+        grad = matmul(u,point)
+        if (ids(1) > 0) grad(3*ids(1)) = grad(3*ids(1)) + dot_product(ju,delta)
+        if (present(mixed)) then
+            da = 0.0d0
+            va = 0.0d0
+            if (ids(1) > 0) then
+                da = d(3*ids(1))
+                va = v(3*ids(1))
+            end if
+            mixed = dot_product(u,second) + &
+                da*dot_product(ju,matmul(point,v)) + &
+                va*dot_product(ju,matmul(point,d)) - da*va*x
+        end if
     end subroutine
 
 ! ------------------------------------------------------------------------------
@@ -902,7 +972,7 @@ contains
 
         target = item%motion(t)
         if (.not.all(ieee_is_finite(target))) error stop "nonfinite motion"
-        if (item%element%hinge == 0 .and. target(1) <= 0.0d0) &
+        if (item%link%measure == frame_distance .and. target(1) <= 0.0d0) &
             error stop "element: prescribed length must be positive"
     end function
 
