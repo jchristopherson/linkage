@@ -1,5 +1,6 @@
 foreach(suite IN ITEMS quaternions rotation mechanism planar_dae planar_slider spatial_dae
-        elements variational simple joint_initial solver constraint robotics)
+        elements variational simple joint_initial solver constraint robotics
+        builder)
     add_executable(linkage_${suite}_tests
         test_support.f90
         linkage_${suite}_tests.f90
@@ -20,6 +21,9 @@ foreach(suite IN ITEMS quaternions rotation mechanism planar_dae planar_slider s
     add_test(NAME linkage.${suite} COMMAND linkage_${suite}_tests)
 endforeach()
 
+add_test(NAME linkage.builder_inertia COMMAND linkage_builder_tests inertia)
+set_tests_properties(linkage.builder_inertia PROPERTIES
+    PASS_REGULAR_EXPRESSION "planar builder: link inertia required")
 add_test(NAME linkage.invalid_frame COMMAND linkage_mechanism_tests frame)
 set_tests_properties(linkage.invalid_frame PROPERTIES
     PASS_REGULAR_EXPRESSION "mechanism: invalid attachment index")

@@ -24,7 +24,8 @@ module linkage_equations
     integer, parameter :: SOLVE_INVALID_INPUT = 1
         !! The model, unknowns or settings are unusable.
     integer, parameter :: SOLVE_INCONSISTENT = 2
-        !! The prescribed rates contradict the constraints.
+        !! The prescribed rates contradict the constraints, or a builder's
+        !! dimensions contradict each other.
     integer, parameter :: SOLVE_SINGULAR = 3
         !! The equations yielded a singular or rank-deficient system, or are
         !! undefined at the initial estimate.
