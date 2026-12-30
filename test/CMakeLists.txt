@@ -41,6 +41,9 @@ set_tests_properties(linkage.unknown_potential PROPERTIES
 add_test(NAME linkage.dh_invalid_kind COMMAND linkage_robotics_tests kind)
 set_tests_properties(linkage.dh_invalid_kind PROPERTIES
     PASS_REGULAR_EXPRESSION "DH chain: invalid joint kind")
+add_test(NAME linkage.dh_invalid_convention COMMAND linkage_robotics_tests convention)
+set_tests_properties(linkage.dh_invalid_convention PROPERTIES
+    PASS_REGULAR_EXPRESSION "DH chain: invalid convention")
 add_test(NAME linkage.dh_invalid_coordinates COMMAND linkage_robotics_tests coordinates)
 set_tests_properties(linkage.dh_invalid_coordinates PROPERTIES
     PASS_REGULAR_EXPRESSION "DH chain: incorrect coordinate count")

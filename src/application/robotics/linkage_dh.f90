@@ -1,29 +1,34 @@
 ! Copyright (c) 2022-2026 Jason Christopherson
 ! SPDX-License-Identifier: MIT
 module linkage_dh
-    !! Standard Denavit-Hartenberg serial chains and kernel conversion.
+    !! Standard and modified Denavit-Hartenberg serial chains.
     use iso_fortran_env, only : real64
     use, intrinsic :: ieee_arithmetic, only : ieee_is_finite
-    use linkage_quaternions, only : quaternion, operator(*)
+    use linkage_quaternions, only : quaternion
     use linkage_rigid_body, only : rigid_body, rigid_pose
     use linkage_joints, only : joint, revolute_joint, prismatic_joint
     use linkage_elements, only : force_element, motion_constraint
     use linkage_mechanism, only : mechanism
     implicit none
     private
-    public :: dh_link, dh_chain
+    public :: dh_link, dh_chain, DH_STANDARD, DH_MODIFIED
+
+    integer, parameter :: DH_STANDARD = 1
+        !! Standard DH: Rz(theta) Tz(d) Tx(a) Rx(alpha).
+    integer, parameter :: DH_MODIFIED = 2
+        !! Modified DH: Tx(a) Rx(alpha) Rz(theta) Tz(d).
 
     type :: dh_link
-        !! A_i(q) = Rz(theta) Tz(d) Tx(a) Rx(alpha), with q added to
-        !! theta for a revolute joint or d for a prismatic joint.
+        !! One DH row; q adds to theta for a revolute joint or d for a
+        !! prismatic joint. The chain selects standard or modified order.
         real(real64) :: a = 0.0d0
-            !! Signed common-normal distance, in length units.
+            !! Signed common-normal distance: a_i standard, a_(i-1) modified.
         real(real64) :: alpha = 0.0d0
-            !! Rotation about x_i from z_(i-1) to z_i, in radians.
+            !! Link twist in radians: alpha_i standard, alpha_(i-1) modified.
         real(real64) :: d = 0.0d0
-            !! Zero-coordinate offset along z_(i-1), in length units.
+            !! Zero-coordinate offset along the joint z axis, in length units.
         real(real64) :: theta = 0.0d0
-            !! Zero-coordinate rotation about z_(i-1), in radians.
+            !! Zero-coordinate rotation about the joint z axis, in radians.
         integer :: kind = revolute_joint
             !! Either revolute_joint or prismatic_joint.
     end type
@@ -35,6 +40,8 @@ module linkage_dh
             !! Rows in base-to-tool order.
         type(rigid_pose) :: base, tool
             !! Base in world and tool in the final DH frame, respectively.
+        integer :: convention = DH_STANDARD
+            !! Chain-wide DH convention.
     contains
         procedure :: initialize => dh_initialize
         procedure :: count => dh_count
@@ -43,17 +50,20 @@ module linkage_dh
     end type
 
 contains
-    subroutine dh_initialize(this, links, base, tool)
+    subroutine dh_initialize(this, links, base, tool, convention)
         !! Replace the chain. Angles are radians; lengths use consistent units.
         !! Empty rows, invalid joint kinds, nonfinite parameters or invalid
-        !! base and tool poses cause error stop.
+        !! base and tool poses or an unknown convention cause error stop.
         class(dh_chain), intent(inout) :: this
             !! Chain to initialize or replace.
         type(dh_link), intent(in) :: links(:)
-            !! Nonempty standard-DH rows in base-to-tool order.
+            !! Nonempty DH rows in base-to-tool order.
         type(rigid_pose), intent(in), optional :: base, tool
             !! Base pose in world and tool pose in the final DH frame.
             !! Absent arguments default to identity, including on reinitialization.
+        integer, intent(in), optional :: convention
+            !! DH_STANDARD or DH_MODIFIED; absent defaults to DH_STANDARD,
+            !! including on reinitialization.
         integer :: i
 
         if (size(links) == 0) error stop "DH chain: no links"
@@ -67,11 +77,17 @@ contains
         end do
         if (present(base)) call base%validate()
         if (present(tool)) call tool%validate()
+        if (present(convention)) then
+            if (convention /= DH_STANDARD .and. convention /= DH_MODIFIED) &
+                error stop "DH chain: invalid convention"
+        end if
         this%links = links
         this%base = rigid_pose()
         this%tool = rigid_pose()
+        this%convention = DH_STANDARD
         if (present(base)) this%base = base
         if (present(tool)) this%tool = tool
+        if (present(convention)) this%convention = convention
     end subroutine
 
     function dh_count(this) result(n)
@@ -105,23 +121,43 @@ contains
         allocate(poses(n+1))
         previous = this%base
         do i = 1, n
-            step = dh_transform(this%links(i), coordinates(i))
+            step = dh_transform(this%links(i), coordinates(i), this%convention)
             poses(i) = previous%compose(step)
             previous = poses(i)
         end do
         poses(n+1) = previous%compose(this%tool)
     end function
 
-    function dh_transform(link, coordinate) result(pose)
-        !! Construct one standard-DH transform at the given coordinate.
+    function dh_transform(link, coordinate, convention) result(pose)
+        !! Construct one DH transform at the given coordinate.
         type(dh_link), intent(in) :: link
             !! Constant parameters and joint kind.
         real(real64), intent(in) :: coordinate
             !! Revolute angle or prismatic displacement added to the offset.
+        integer, intent(in) :: convention
+            !! Validated chain-wide convention.
         type(rigid_pose) :: pose
             !! DH frame i relative to frame i-1.
+        type(rigid_pose) :: axial, normal
+
+        axial = dh_axial(link, coordinate)
+        normal = dh_normal(link)
+        if (convention == DH_STANDARD) then
+            pose = axial%compose(normal)
+        else
+            pose = normal%compose(axial)
+        end if
+    end function
+
+    function dh_axial(link, coordinate) result(pose)
+        !! Construct the transform about and along the joint z axis.
+        type(dh_link), intent(in) :: link
+            !! Constant joint offsets and kind.
+        real(real64), intent(in) :: coordinate
+            !! Revolute angle or prismatic displacement added to the offset.
+        type(rigid_pose) :: pose
+            !! Rotation and translation about and along z.
         real(real64) :: theta, d
-        real(real64), parameter :: x(3) = [1.0d0, 0.0d0, 0.0d0]
         real(real64), parameter :: z(3) = [0.0d0, 0.0d0, 1.0d0]
 
         theta = link%theta
@@ -130,8 +166,21 @@ contains
         if (link%kind == prismatic_joint) d = d + coordinate
         if (.not.ieee_is_finite(theta) .or. .not.ieee_is_finite(d)) &
             error stop "DH chain: coordinate overflow"
-        pose%position = [link%a*cos(theta), link%a*sin(theta), d]
-        pose%orientation = quaternion(theta, z) * quaternion(link%alpha, x)
+        pose%position = [0.0d0, 0.0d0, d]
+        pose%orientation = quaternion(theta, z)
+        call pose%validate()
+    end function
+
+    function dh_normal(link) result(pose)
+        !! Construct the fixed transform along and about the common normal.
+        type(dh_link), intent(in) :: link
+            !! Constant link length and twist.
+        type(rigid_pose) :: pose
+            !! Translation and rotation along and about x.
+        real(real64), parameter :: x(3) = [1.0d0, 0.0d0, 0.0d0]
+
+        pose%position = [link%a, 0.0d0, 0.0d0]
+        pose%orientation = quaternion(link%alpha, x)
         call pose%validate()
     end function
 
@@ -140,7 +189,9 @@ contains
         !! Copy physical properties and append incoming/outgoing attachments.
         !! body_poses(i) maps body coordinates to DH frame i; identity if absent.
         !! Existing body attachment IDs are preserved. For a body with m
-        !! existing frames, incoming and outgoing IDs are m+1 and m+2.
+        !! existing frames, incoming and DH-frame IDs are m+1 and m+2.
+        !! Modified DH appends the next joint's parent attachment at m+3
+        !! on each body except the last, and uses ground frame 2 for joint 1.
         !! Invalid input or an uninitialized chain causes error stop.
         class(dh_chain), intent(in) :: this
             !! Initialized chain.
@@ -158,24 +209,36 @@ contains
             !! Existing kernel prescribed motions, indexed in the resulting model.
         type(rigid_body), allocatable :: physical(:)
         type(rigid_pose), allocatable :: offsets(:)
-        type(rigid_pose) :: incoming, outgoing, zero
+        type(rigid_pose) :: incoming, outgoing, zero, parent, ground(2)
         type(joint), allocatable :: joints(:)
-        integer, allocatable :: incoming_id(:), outgoing_id(:)
-        integer :: i, n, m
+        integer, allocatable :: incoming_id(:), parent_id(:)
+        integer :: i, n, m, ground_joint
 
         n = this%count()
         if (n == 0) error stop "DH chain: not initialized"
         if (size(bodies) /= n) error stop "DH chain: incorrect body count"
-        allocate(offsets(n), physical(n), joints(n), incoming_id(n), outgoing_id(n))
+        allocate(offsets(n), physical(n), joints(n), incoming_id(n), parent_id(n))
         if (present(body_poses)) then
             if (size(body_poses) /= n) error stop "DH chain: incorrect body pose count"
             offsets = body_poses
         end if
         physical = bodies
+        ground(1) = this%base
+        ground_joint = 1
+        if (this%convention == DH_MODIFIED) then
+            parent = dh_normal(this%links(1))
+            ground(2) = this%base%compose(parent)
+            ground_joint = 2
+        end if
+        joints(1) = joint(this%links(1)%kind, 0, 1, ground_joint, 1)
         do i = 1, n
             call offsets(i)%validate()
             outgoing = offsets(i)%inverse()
-            zero = dh_transform(this%links(i), 0.0d0)
+            if (this%convention == DH_STANDARD) then
+                zero = dh_transform(this%links(i), 0.0d0, DH_STANDARD)
+            else
+                zero = dh_axial(this%links(i), 0.0d0)
+            end if
             incoming = outgoing%compose(zero%inverse())
             m = 0
             if (allocated(physical(i)%frames)) then
@@ -187,14 +250,20 @@ contains
                 physical(i)%frames = [incoming, outgoing]
             end if
             incoming_id(i) = m + 1
-            outgoing_id(i) = m + 2
+            parent_id(i) = m + 2
+            if (this%convention == DH_MODIFIED .and. i < n) then
+                parent = dh_normal(this%links(i+1))
+                parent = outgoing%compose(parent)
+                physical(i)%frames = [physical(i)%frames, parent]
+                parent_id(i) = m + 3
+            end if
         end do
-        joints(1) = joint(this%links(1)%kind, 0, 1, 1, incoming_id(1))
+        joints(1)%frame_b = incoming_id(1)
         do i = 2, n
             joints(i) = joint(this%links(i)%kind, i-1, i, &
-                outgoing_id(i-1), incoming_id(i))
+                parent_id(i-1), incoming_id(i))
         end do
-        call assembly%initialize(physical, joints, [this%base], gravity, &
+        call assembly%initialize(physical, joints, ground(:ground_joint), gravity, &
             elements, motions)
     end subroutine
 end module

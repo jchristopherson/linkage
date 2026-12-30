@@ -20,6 +20,9 @@ program linkage_robotics_tests
         invalid_links(1)%kind = fixed_joint
         call invalid_chain%initialize(invalid_links)
         error stop "invalid joint kind accepted"
+    case ("convention")
+        call invalid_chain%initialize(invalid_links, convention=-1)
+        error stop "invalid convention accepted"
     case ("coordinates")
         call invalid_chain%initialize(invalid_links)
         invalid_poses = invalid_chain%forward([0.0d0, 0.0d0])
@@ -41,7 +44,9 @@ program linkage_robotics_tests
     end select
 
     call check_planar_forward()
-    call check_spatial_chain()
+    call check_modified_convention()
+    call check_spatial_chain(DH_STANDARD)
+    call check_spatial_chain(DH_MODIFIED)
     call finish_tests()
 contains
     subroutine check_planar_forward()
@@ -69,7 +74,33 @@ contains
             poses(2)%position)
     end subroutine
 
-    subroutine check_spatial_chain()
+    subroutine check_modified_convention()
+        type(dh_chain) :: chain
+        type(dh_link) :: links(1)
+        type(rigid_body) :: bodies(1)
+        type(mechanism) :: assembly
+        type(rigid_pose), allocatable :: poses(:)
+        type(rigid_pose) :: pose
+        real(real64) :: q(1)
+
+        links(1)%a = 1.2d0
+        q = [acos(-1.0d0)/2]
+        call chain%initialize(links, convention=DH_MODIFIED)
+        poses = chain%forward(q)
+        call check_close("modified one-link position", poses(1)%position, &
+            [1.2d0, 0.0d0, 0.0d0])
+        call chain%build_mechanism(bodies, [0.0d0,0.0d0,0.0d0], assembly)
+        pose = assembly%relative_pose(1, q)
+        call check_pose("modified one-link mechanism", pose, poses(1))
+
+        call chain%initialize(links)
+        poses = chain%forward(q)
+        call check_close("reinitialization defaults to standard", poses(1)%position, &
+            [0.0d0, 1.2d0, 0.0d0])
+    end subroutine
+
+    subroutine check_spatial_chain(convention)
+        integer, intent(in) :: convention
         type(dh_chain) :: chain
         type(dh_link) :: links(3)
         type(rigid_body) :: bodies(3), built_body
@@ -91,7 +122,7 @@ contains
         real(real64), parameter :: h = 1.0d-6
         real(real64), allocatable :: state(:), velocity(:), constraints(:), drift(:,:)
         real(real64), allocatable :: effort(:), reaction(:,:)
-        integer :: i, j, status
+        integer :: i, j, status, expected_size, ground_frame, parent_frame
 
         links(1) = dh_link(0.7d0, 0.4d0, 0.3d0, -0.2d0, revolute_joint)
         links(2) = dh_link(-0.2d0, -0.6d0, 0.5d0, 0.3d0, prismatic_joint)
@@ -112,12 +143,12 @@ contains
         bodies(2)%center_of_mass = [0.1d0,-0.2d0,0.3d0]
         elements(1) = force_element(hinge=1, &
             law=linear_spring(stiffness=0.5d0))
-        call chain%initialize(links, base, tool)
+        call chain%initialize(links, base, tool, convention)
         poses = chain%forward(coordinates)
 
         matrix = pose_matrix(base)
         do i = 1, 3
-            step = dh_matrix(links(i), coordinates(i))
+            step = dh_matrix(links(i), coordinates(i), convention)
             matrix = matmul(matrix, step)
             expected_position = matrix(1:3,4)
             expected_rotation = matrix(1:3,1:3)
@@ -134,13 +165,27 @@ contains
         call chain%build_mechanism(bodies, [0.0d0,-9.81d0,0.0d0], &
             assembly, offsets, elements)
         built_body = assembly%get_body(1)
-        if (size(built_body%frames) /= 3) error stop "existing frame not preserved"
+        expected_size = 3
+        ground_frame = 1
+        parent_frame = 3
+        if (convention == DH_MODIFIED) then
+            expected_size = 4
+            ground_frame = 2
+            parent_frame = 4
+        end if
+        if (size(built_body%frames) /= expected_size) &
+            error stop "existing frame not preserved"
         call check_close("existing attachment", built_body%frames(1)%position, &
             bodies(1)%frames(1)%position)
+        expected = offsets(1)%inverse()
+        call check_pose("preserved DH attachment", built_body%frames(3), expected)
+        expected = assembly%get_frame(0, 1)
+        call check_pose("preserved ground attachment", expected, base)
         edge = assembly%get_joint(1)
         if (edge%frame_b /= 2) error stop "incoming attachment index"
+        if (edge%frame_a /= ground_frame) error stop "ground joint attachment index"
         edge = assembly%get_joint(2)
-        if (edge%frame_a /= 3 .or. edge%frame_b /= 1) &
+        if (edge%frame_a /= parent_frame .or. edge%frame_b /= 1) &
             error stop "outgoing attachment index"
         pose = rigid_pose()
         do i = 1, 3
@@ -244,9 +289,10 @@ contains
         matrix(4,4) = 1.0d0
     end function
 
-    function dh_matrix(link, q) result(matrix)
+    function dh_matrix(link, q, convention) result(matrix)
         type(dh_link), intent(in) :: link
         real(real64), intent(in) :: q
+        integer, intent(in) :: convention
         real(real64) :: matrix(4,4), theta, d, ct, st, ca, sa
         theta = link%theta
         d = link%d
@@ -256,9 +302,15 @@ contains
         st = sin(theta)
         ca = cos(link%alpha)
         sa = sin(link%alpha)
-        matrix(1,:) = [ct,-st*ca,st*sa,link%a*ct]
-        matrix(2,:) = [st,ct*ca,-ct*sa,link%a*st]
-        matrix(3,:) = [0.0d0,sa,ca,d]
+        if (convention == DH_STANDARD) then
+            matrix(1,:) = [ct,-st*ca,st*sa,link%a*ct]
+            matrix(2,:) = [st,ct*ca,-ct*sa,link%a*st]
+            matrix(3,:) = [0.0d0,sa,ca,d]
+        else
+            matrix(1,:) = [ct,-st,0.0d0,link%a]
+            matrix(2,:) = [ca*st,ca*ct,-sa,-d*sa]
+            matrix(3,:) = [sa*st,sa*ct,ca,d*ca]
+        end if
         matrix(4,:) = [0.0d0,0.0d0,0.0d0,1.0d0]
     end function
 end program

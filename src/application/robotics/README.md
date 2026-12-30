@@ -1,13 +1,37 @@
-# Robotics: standard Denavit-Hartenberg chains
+# Robotics: Denavit-Hartenberg chains
 
-`dh_chain` describes a fixed-base, serial robot using **standard**
+`dh_chain` describes a fixed-base, serial robot using **standard or modified**
 Denavit-Hartenberg (DH) parameters. It computes forward kinematics without
 requiring mass properties. Given physical bodies, it can also construct a
 regular LINKAGE `mechanism` for spatial initialization, dynamics and joint
 load recovery. The lower-level kernel remains available for more general
 topologies.
 
-## Conventions and frame assignment
+## Choosing a convention
+
+The convention applies to the **whole chain**. Standard DH is the default;
+select modified DH explicitly with `convention=DH_MODIFIED` when initializing
+the chain. `DH_STANDARD` is also available for an explicit standard selection.
+The same `dh_link` fields are used in both cases, but their frame indices and
+transform order differ. A table written for one convention must not simply be
+relabelled as the other: describe the same hardware using frames and base/tool
+transforms consistent with the chosen convention.
+
+| Row `i` | Standard DH | Modified DH |
+| --- | --- | --- |
+| `a`, `alpha` | $a_i$, $\alpha_i$, along and about $x_i$ | $a_{i-1}$, $\alpha_{i-1}$, along and about $x_{i-1}$ |
+| `d`, `theta` | $d_i$, $\theta_i$, along and about $z_{i-1}$ | $d_i$, $\theta_i$, along and about $z_i$ |
+| Transform order | z rotation, z translation, x translation, x rotation | x translation, x rotation, z rotation, z translation |
+
+Both use right-handed frames, signed lengths and right-hand angles. The
+coordinate $q_i$ adds to `theta` for a revolute row or to `d` for a
+prismatic row; both fields otherwise describe the zero-coordinate offsets.
+
+For example, with $a=L$, $\theta=\pi/2$, and the other row parameters zero,
+the standard row's origin is $(0,L,0)$ while the modified row's is $(L,0,0)$.
+The rows have the same orientation but different frame origins.
+
+## Standard DH frame assignment
 
 ![Spatial standard DH geometry showing both frames and all four parameters](dh-geometry.svg)
 
@@ -69,7 +93,60 @@ s_\theta & c_\theta c_\alpha & -c_\theta s_\alpha & a_i s_\theta \\
 \end{bmatrix}.
 $$
 
-This is **not modified DH**: the order and parameter indexing differ.
+## Modified DH frame assignment
+
+![Spatial modified DH geometry showing both frames and all four parameters](dh-modified-geometry.svg)
+
+In this convention, $x_{i-1}$ lies along the common normal from
+$z_{i-1}$ to $z_i$. Point $P$ is its intersection with $z_i$. The diagram
+shows one row at $q_i=0$; dashed or translated axes compare directions
+without changing their orientations.
+
+| Member | Modified-DH meaning in row `i` | Units |
+| --- | --- | --- |
+| `a` | $a_{i-1}$: signed distance from $O_{i-1}$ to $P$ along $x_{i-1}$ | length |
+| `alpha` | $\alpha_{i-1}$: signed angle from $z_{i-1}$ to $z_i$ about $+x_{i-1}$ | radians |
+| `d` | $d_i$: signed distance from $P$ to $O_i$ along $z_i$ | length |
+| `theta` | $\theta_i$: signed angle from $x_{i-1}$ to $x_i$ about $+z_i$ | radians |
+| `kind` | `revolute_joint` or `prismatic_joint` | — |
+
+The transform from frame $i$ to frame $i-1$ is
+
+$$
+A_i(q_i) = T_x(a_{i-1})\,R_x(\alpha_{i-1})\,
+           R_z(\theta_i+\delta\theta_i)\,T_z(d_i+\delta d_i).
+$$
+
+The coordinate offsets $(\delta\theta_i,\delta d_i)$ follow the same
+revolute/prismatic rule as standard DH. With $c_\theta$, $s_\theta$ and
+$D$ defined above, and $c_\alpha=\cos\alpha_{i-1}$,
+$s_\alpha=\sin\alpha_{i-1}$, the matrix is
+
+$$
+A_i =
+\begin{bmatrix}
+c_\theta & -s_\theta & 0 & a_{i-1} \\
+c_\alpha s_\theta & c_\alpha c_\theta & -s_\alpha & -D s_\alpha \\
+s_\alpha s_\theta & s_\alpha c_\theta & c_\alpha & D c_\alpha \\
+0 & 0 & 0 & 1
+\end{bmatrix}.
+$$
+
+The first row's $a_0$ and $\alpha_0$ may be nonzero. For example:
+
+```fortran
+type(dh_link) :: links(2)
+type(dh_chain) :: robot
+
+links(1) = dh_link(a=0.25d0, alpha=0.4d0, d=0.1d0, &
+    theta=0.3d0, kind=revolute_joint)
+links(2) = dh_link(a=0.5d0, alpha=-0.2d0, kind=prismatic_joint)
+call robot%initialize(links, convention=DH_MODIFIED)
+```
+
+In row 1, `a` and `alpha` are $a_0$ and $\alpha_0$; in row 2 they are
+$a_1$ and $\alpha_1$. `base` remains frame 0 in world coordinates and
+`tool` remains relative to the final DH frame.
 
 ## Base, tool and physical frames
 
@@ -155,21 +232,36 @@ end program
 `build_mechanism` also accepts optional `elements` and `motions` arrays with
 the same meanings as `mechanism%initialize`. Joint and body IDs are the DH
 row numbers; ground is body 0 and its base attachment is frame 1. Existing
-attachment frames supplied in each `rigid_body` are preserved. If body $i$
-had $m$ frames, the builder appends its incoming joint frame at $m+1$ and
-its outgoing DH frame at $m+2$; these IDs can be used by distance-mounted
-elements. The tool pose is not automatically added as a body attachment; add
+attachment frames supplied in each `rigid_body` are preserved. For either
+convention, if body $i$ had $m$ frames, the builder appends its incoming
+joint frame at $m+1$ and its DH frame at $m+2$; these IDs can be used by
+distance-mounted elements. For modified DH, each body except the last also
+gets the next joint's parent attachment at $m+3$. Ground frame 1 remains the
+base pose; modified DH appends the first joint's parent attachment as ground
+frame 2. Standard DH still connects joint 1 to ground frame 1. The tool pose
+is not automatically added as a body attachment; add
 one to the input body's frames if a load needs it. Torsional elements can use
 a revolute joint's row number as their `hinge` ID. Existing kernel limitations
 on force-element and prescribed-motion mounts still apply.
 
-For the kernel mapping, let $X_i$ be `body_poses(i)` (identity by default) and
-$C_i = A_i(0)$. The parent attachment is DH frame $i-1$ expressed in the
+For the **standard** kernel mapping, let $X_i$ be `body_poses(i)` (identity
+by default) and $C_i = A_i(0)$. The parent attachment is DH frame $i-1$ expressed in the
 parent body ($X_{i-1}^{-1}$), except that the first parent attachment is
 `base` in ground. The child attachment is $X_i^{-1} C_i^{-1}$. The kernel
-inserts its local-z joint motion between these attachments, yielding the same
-body poses as DH forward kinematics. This also makes zero joint displacement
-correspond to $q_i = 0$, including nonzero DH offsets.
+inserts its local-z joint motion between these attachments.
+
+For **modified** DH, define $N_i=T_x(a_{i-1})R_x(\alpha_{i-1})$ and
+$Z_i=R_z(\theta_i)T_z(d_i)$. The parent attachment on body $i-1$ is
+$X_{i-1}^{-1}N_i$ and the child attachment is $X_i^{-1}Z_i^{-1}$. The first
+parent attachment is $BN_1$ in ground, where $B$ is `base`. Thus the kernel
+places joint motion $M_i(q_i)$ between the fixed factors:
+
+$$
+A_i(q_i) = N_i M_i(q_i) Z_i.
+$$
+
+Both mappings yield the same body poses as their DH forward kinematics, and
+zero joint displacement corresponds to $q_i = 0$, including nonzero offsets.
 As with other spatial revolute joints in the kernel, reported hinge angles
 and hinge-mounted laws use a periodic angle; they do not track full turns.
 
@@ -177,13 +269,14 @@ and hinge-mounted laws use a periodic angle; they do not track full turns.
 
 The chain must contain at least one row and only revolute or prismatic joints.
 Inputs must be finite; pose orientations must be valid; array lengths must
-match the chain. Invalid inputs terminate with `error stop`, following the
-kernel construction API. Reinitializing a chain resets omitted base and tool
-poses to identity. A built mechanism is an independent snapshot; rebuild it
-after changing the chain or body properties.
+match the chain. Invalid inputs or an unknown convention terminate with
+`error stop`, following the kernel construction API. Reinitializing a chain
+resets omitted base and tool poses to identity and the omitted convention to
+`DH_STANDARD`. A built mechanism is an independent snapshot; rebuild it after
+changing the chain or body properties.
 
-This first interface models fixed-base serial chains only. It does not yet
-provide modified DH, inverse kinematics, a robotics Jacobian, joint limits,
+This interface models fixed-base serial chains only. It does not yet
+provide inverse kinematics, a robotics Jacobian, joint limits,
 branching or closed-loop construction. Use the existing kernel interfaces for
 more general mechanisms and see the [solver guide](../../kernel/solvers/README.md)
 for initialization, integration and reaction conventions.

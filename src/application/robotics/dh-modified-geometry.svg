@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="590" viewBox="0 0 1000 590" role="img" aria-labelledby="title description">
+  <title id="title">Modified Denavit–Hartenberg parameters in a spatial chain</title>
+  <desc id="description">A spatial projection of two right-handed modified DH frames. The common normal x i minus one joins the previous origin to point P on the next joint axis z i. The distance a i minus one runs from the previous origin to P, and d i runs from P to the new origin along z i. Alpha i minus one rotates the previous z axis to z i about x i minus one. A top-view inset shows theta i, from the previous x axis to x i about z i. The example uses positive alpha and negative theta.</desc>
+  <defs>
+    <marker id="old-axis" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="strokeWidth"><path d="M0 0 L8 4 L0 8 Z" fill="#285a85"/></marker>
+    <marker id="new-axis" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="strokeWidth"><path d="M0 0 L8 4 L0 8 Z" fill="#008477"/></marker>
+    <marker id="angle-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" markerUnits="strokeWidth"><path d="M0 0 L7 3.5 L0 7 Z" fill="#a03655"/></marker>
+    <marker id="dimension" markerWidth="7" markerHeight="7" refX="3.5" refY="3.5" orient="auto-start-reverse" markerUnits="strokeWidth"><path d="M7 0 L0 3.5 L7 7" fill="none" stroke="#66798b" stroke-width="1.2"/></marker>
+  </defs>
+  <rect x="1" y="1" width="998" height="588" rx="14" fill="#ffffff" stroke="#d7dee8" stroke-width="2"/>
+  <text x="34" y="45" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="700" fill="#192b42">Modified DH: neighboring frames</text>
+  <text x="34" y="70" font-family="Segoe UI,Arial,sans-serif" font-size="14" fill="#52667c">One spatial link, shown at zero joint coordinate</text>
+
+  <!-- One consistent affine projection of alpha = +55° and theta = -25°. -->
+  <path d="M180 300 L372 396" fill="none" stroke="#dae2e9" stroke-width="24" stroke-linecap="round"/>
+  <path d="M180 300 L372 396" fill="none" stroke="#aebfcd" stroke-width="2" stroke-linecap="round"/>
+  <line x1="180" y1="348" x2="180" y2="143" stroke="#285a85" stroke-width="3.5" marker-end="url(#old-axis)"/>
+  <line x1="180" y1="300" x2="416" y2="418" stroke="#285a85" stroke-width="3.5" marker-end="url(#old-axis)"/>
+  <line x1="180" y1="300" x2="75" y2="337" stroke="#285a85" stroke-width="3" marker-end="url(#old-axis)"/>
+  <line x1="372" y1="396" x2="520" y2="241" stroke="#008477" stroke-width="3.5" marker-end="url(#new-axis)"/>
+  <line x1="462" y1="301" x2="554" y2="360" stroke="#008477" stroke-width="3" marker-end="url(#new-axis)"/>
+  <line x1="462" y1="301" x2="444" y2="262" stroke="#008477" stroke-width="3" marker-end="url(#new-axis)"/>
+  <line x1="180" y1="300" x2="270" y2="205" stroke="#8da0b3" stroke-width="1.8" stroke-dasharray="6 5"/>
+
+  <line x1="175" y1="336" x2="367" y2="432" stroke="#66798b" stroke-width="1.6" marker-start="url(#dimension)" marker-end="url(#dimension)"/>
+  <line x1="169" y1="308" x2="165" y2="342" stroke="#aab9c7" stroke-width="1.2"/>
+  <line x1="382" y1="406" x2="378" y2="441" stroke="#aab9c7" stroke-width="1.2"/>
+  <line x1="393" y1="406" x2="483" y2="311" stroke="#66798b" stroke-width="1.6" marker-start="url(#dimension)" marker-end="url(#dimension)"/>
+  <line x1="380" y1="403" x2="397" y2="412" stroke="#aab9c7" stroke-width="1.2"/>
+  <line x1="469" y1="307" x2="487" y2="317" stroke="#aab9c7" stroke-width="1.2"/>
+  <path d="M180 245 Q205 232 225 253" fill="none" stroke="#a03655" stroke-width="2.5" marker-end="url(#angle-arrow)"/>
+
+  <circle cx="180" cy="300" r="5" fill="#192b42"/>
+  <circle cx="372" cy="396" r="5" fill="#192b42"/>
+  <circle cx="462" cy="301" r="5" fill="#192b42"/>
+  <g font-family="Segoe UI,Arial,sans-serif" font-size="17" font-weight="600">
+    <text x="190" y="149" fill="#285a85">z<tspan baseline-shift="sub" font-size="12">i−1</tspan></text>
+    <text x="418" y="437" fill="#285a85">x<tspan baseline-shift="sub" font-size="12">i−1</tspan></text>
+    <text x="37" y="348" fill="#285a85">y<tspan baseline-shift="sub" font-size="12">i−1</tspan></text>
+    <text x="557" y="371" fill="#008477">x<tspan baseline-shift="sub" font-size="12">i</tspan></text>
+    <text x="421" y="255" fill="#008477">y<tspan baseline-shift="sub" font-size="12">i</tspan></text>
+    <text x="525" y="240" fill="#008477">z<tspan baseline-shift="sub" font-size="12">i</tspan></text>
+  </g>
+  <g font-family="Segoe UI,Arial,sans-serif" font-size="16" fill="#192b42">
+    <text x="190" y="294">O<tspan baseline-shift="sub" font-size="11">i−1</tspan></text>
+    <text x="379" y="394">P</text>
+    <text x="469" y="297">O<tspan baseline-shift="sub" font-size="11">i</tspan></text>
+  </g>
+  <g font-family="Segoe UI,Arial,sans-serif" font-size="19" font-style="italic" font-weight="600" fill="#a03655">
+    <text x="254" y="397">a<tspan baseline-shift="sub" font-size="12">i−1</tspan></text>
+    <text x="425" y="374">d<tspan baseline-shift="sub" font-size="12">i</tspan></text>
+    <text x="222" y="232">α<tspan baseline-shift="sub" font-size="12">i−1</tspan></text>
+  </g>
+
+  <rect x="650" y="105" width="310" height="300" rx="10" fill="#f5f8fc" stroke="#d7dee8"/>
+  <text x="670" y="136" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="700" fill="#192b42">Joint angle θ — view along z<tspan baseline-shift="sub" font-size="11">i</tspan></text>
+  <circle cx="748" cy="236" r="7" fill="#fff" stroke="#52667c" stroke-width="1.5"/>
+  <circle cx="748" cy="236" r="2.5" fill="#52667c"/>
+  <line x1="748" y1="236" x2="891" y2="236" stroke="#285a85" stroke-width="3" marker-end="url(#old-axis)"/>
+  <line x1="748" y1="236" x2="863" y2="290" stroke="#008477" stroke-width="3" marker-end="url(#new-axis)"/>
+  <path d="M798 236 A50 50 0 0 1 793 257" fill="none" stroke="#a03655" stroke-width="2.5" marker-end="url(#angle-arrow)"/>
+  <text x="894" y="241" font-family="Segoe UI,Arial,sans-serif" font-size="16" fill="#285a85">x<tspan baseline-shift="sub" font-size="11">i−1</tspan></text>
+  <text x="867" y="301" font-family="Segoe UI,Arial,sans-serif" font-size="16" fill="#008477">x<tspan baseline-shift="sub" font-size="11">i</tspan></text>
+  <text x="808" y="263" font-family="Segoe UI,Arial,sans-serif" font-size="18" font-style="italic" fill="#a03655">θ<tspan baseline-shift="sub" font-size="12">i</tspan></text>
+  <text x="670" y="350" font-family="Segoe UI,Arial,sans-serif" font-size="13" fill="#52667c">Looking from +z<tspan baseline-shift="sub" font-size="10">i</tspan> toward the origin;</text>
+  <text x="670" y="370" font-family="Segoe UI,Arial,sans-serif" font-size="13" fill="#52667c">x<tspan baseline-shift="sub" font-size="10">i−1</tspan> is translated to O<tspan baseline-shift="sub" font-size="10">i</tspan> for comparison.</text>
+  <line x1="34" y1="470" x2="966" y2="470" stroke="#e1e8ef"/>
+  <text x="34" y="502" font-family="Segoe UI,Arial,sans-serif" font-size="14" fill="#52667c">P is where x<tspan baseline-shift="sub" font-size="10">i−1</tspan> meets z<tspan baseline-shift="sub" font-size="10">i</tspan>. The dashed line is z<tspan baseline-shift="sub" font-size="10">i</tspan> translated to O<tspan baseline-shift="sub" font-size="10">i−1</tspan> for the twist angle.</text>
+  <text x="34" y="527" font-family="Segoe UI,Arial,sans-serif" font-size="14" fill="#52667c">Rotations follow the right-hand rule; apparent angles and lengths are distorted by the spatial projection.</text>
+  <text x="34" y="552" font-family="Segoe UI,Arial,sans-serif" font-size="14" fill="#52667c">This example has θ &lt; 0 and α &gt; 0. Both coordinate frames are right-handed.</text>
+</svg>

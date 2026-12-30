@@ -1,7 +1,7 @@
 # Source organization
 
 - [application](application/README.md) provides higher-level modeling,
-  including [standard DH robotics](application/robotics/README.md).
+  including [DH robotics](application/robotics/README.md).
 - [kernel](kernel/README.md) defines bodies, attachment frames, joints and
   topology, and reduces compatible mechanisms to planar equations.
 - [kinematics](kinematics/README.md) contains quaternion and rotation utilities.

@@ -38,7 +38,7 @@ that close loops. A closed graph does not guarantee independent equations:
 avoid redundant constraints and check for singular configurations.
 
 - **Robotics:** Describe a fixed-base serial chain with
-  [standard Denavit-Hartenberg parameters](src/application/robotics/README.md),
+  [standard or modified Denavit-Hartenberg parameters](src/application/robotics/README.md),
   compute tool poses, and build a physical mechanism for dynamics.
 - **Planar (2D):** Motion is in the xy plane with revolute pins about z.
   Use this reduction for pin-jointed mechanisms such as four-bars. It
