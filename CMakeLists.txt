@@ -38,12 +38,12 @@ if(NOT linalg_FOUND)
   endif()
 endif()
 
-find_package(autodiff 1.1 CONFIG QUIET)
+find_package(autodiff 1.1.0 CONFIG QUIET)
 if(NOT autodiff_FOUND)
   FetchContent_Declare(
     autodiff
     GIT_REPOSITORY "https://github.com/jchristopherson/autodiff.git"
-    GIT_TAG main
+    GIT_TAG v1.1.0
   )
   FetchContent_MakeAvailable(autodiff)
 endif()
@@ -52,12 +52,25 @@ find_package(diffeq 3.7.0 CONFIG QUIET)
 if (NOT diffeq_FOUND)
   FetchContent_Declare(
     diffeq
-    GIT_REPOSITORY "https://github.com/jchristopherson/diffeq"
+    GIT_REPOSITORY "https://github.com/jchristopherson/diffeq.git"
     GIT_TAG v3.7.0
   )
   FetchContent_MakeAvailable(diffeq)
   if(NOT TARGET diffeq::diffeq)
     add_library(diffeq::diffeq ALIAS diffeq)
+  endif()
+endif()
+
+find_package(nonlin 3.2.1 CONFIG QUIET)
+if (NOT nonlin_FOUND)
+  FetchContent_Declare(
+    nonlin
+    GIT_REPOSITORY "https://github.com/jchristopherson/nonlin.git"
+    GIT_TAG v3.2.1
+  )
+  FetchContent_MakeAvailable(nonlin)
+  if (NOT TARGET nonlin::nonlin)
+    add_library(nonlin::nonlin ALIAS nonlin)
   endif()
 endif()
 
