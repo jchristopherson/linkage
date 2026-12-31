@@ -7,6 +7,7 @@ program linkage_quaternions_tests
     implicit none
     real(real64), parameter :: pi = acos(-1.0d0)
     real(real64) :: angle, axis(3), roll, pitch, yaw, r(3,3)
+    real(real64) :: point(3), rotated(3)
     real(real64) :: angles(6)
     type(quaternion) :: q, p, t
     integer :: i
@@ -148,6 +149,12 @@ program linkage_quaternions_tests
         call check_close('half turn matrix branch', &
             reshape(p%to_matrix(), [9]), reshape(r, [9]))
     end do
+    q = quaternion(0.7d0, [0.0d0,0.0d0,1.0d0])
+    point = [1.0d0,2.0d0,3.0d0]
+    rotated = q%rotate(point)
+    r = q%to_matrix()
+    call check_close('quaternion vector rotation', rotated, &
+        matmul(r, point))
     q = quaternion(0.7d0, [0.0d0, 0.0d0, 1.0d0])
     p = 3.0d0 * q
     call p%to_angle_axis(angle, axis)

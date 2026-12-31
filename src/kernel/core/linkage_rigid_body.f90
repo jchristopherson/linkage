@@ -132,8 +132,7 @@ contains
         call this%validate()
         reversed%orientation = conjg(this%orientation)
         call reversed%orientation%normalize()
-        reversed%position = matmul(reversed%orientation%to_matrix(), &
-            -this%position)
+        reversed%position = reversed%orientation%rotate(-this%position)
     end function
 
 ! ------------------------------------------------------------------------------
@@ -151,7 +150,7 @@ contains
         call this%validate()
         if (.not.all(ieee_is_finite(point))) &
             error stop "rigid pose: nonfinite point"
-        world = this%position + matmul(this%orientation%to_matrix(), point)
+        world = this%position + this%orientation%rotate(point)
     end function
 
 ! ------------------------------------------------------------------------------

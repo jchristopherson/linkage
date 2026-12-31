@@ -39,6 +39,14 @@ returns an active $3\times3$ rotation, `q%to_array()` returns
 roll-pitch-yaw triplet. Use finite, nonzero components for every constructor
 and normalize before converting a quaternion intended to represent a pose.
 
+Use `q%rotate(point)` for direct active rotation of a 3-component vector.
+It normalizes a copy of the quaternion internally and performs the quaternion
+vector rotation without allocating or constructing a $3\times3$ matrix:
+
+```fortran
+point = q%rotate(point)
+```
+
 For a quaternion $p=[w,u]$, [spatial dynamics](../solvers/README.md)
 converts angular velocity to four quaternion rates with `quaternion_rate(p,
 omega)` and converts rates back with `angular_velocity(p, rate)`.

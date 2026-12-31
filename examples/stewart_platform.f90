@@ -37,7 +37,7 @@ program stewart_platform
     type(plot_2d), target :: motion_panel(6), leg_panel(6)
     real(real64), allocatable :: q(:), v(:)
     real(real64) :: time(n), pose(n,7), motion(n,6), length(n,6), drift(n,2)
-    real(real64) :: rotation(3,3), arm(3), direction(3), target(3), error
+    real(real64) :: arm(3), direction(3), target(3), error
     real(real64) :: jacobian(6,6), singular(6), work(128)
     real(real64) :: unused_u(1,1), unused_v(1,1), min_singular
     character(40) :: title
@@ -94,11 +94,10 @@ program stewart_platform
     do i = 1, n
         orientation = quaternion(pose(i,4:7))
         call orientation%normalize()
-        rotation = orientation%to_matrix()
         call orientation%to_roll_pitch_yaw(motion(i,4), motion(i,5), &
             motion(i,6), deg = .true.)
         do j = 1, 6
-            arm = matmul(rotation,platform(1)%frames(j)%position)
+            arm = orientation%rotate(platform(1)%frames(j)%position)
             direction = pose(i,1:3) + arm - ground(j)%position
             length(i,j) = norm2(direction)
             direction = direction/length(i,j)

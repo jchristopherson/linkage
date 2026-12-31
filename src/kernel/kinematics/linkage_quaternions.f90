@@ -46,6 +46,7 @@ module linkage_quaternions
             !! The third element in the imaginary component of the quaternion.
     contains
         procedure, public :: to_matrix => quat_to_matrix
+        procedure, public :: rotate => quat_rotate_vector
         procedure, public :: normalize => quat_normalize
         procedure, public :: to_array => quat_to_vec4
         procedure, public :: to_angle_axis => quat_to_angle_axis
@@ -598,6 +599,33 @@ contains
 
 ! ******************************************************************************
 ! MEMBER ROUTINES
+! ------------------------------------------------------------------------------
+    pure function quat_rotate_vector(q, point) result(rotated)
+        !! Rotates a vector using the active local-to-parent quaternion
+        !! operation, without constructing a 3-by-3 matrix.
+        class(quaternion), intent(in) :: q
+            !! The rotation quaternion.
+        real(real64), intent(in) :: point(3)
+            !! Vector in local coordinates.
+        real(real64) :: rotated(3)
+            !! Rotated vector in parent coordinates.
+
+        type(quaternion) :: qnorm
+        real(real64) :: u(3), uv(3)
+        real(real64) :: w
+
+        qnorm = q / abs(q)
+        w = qnorm%w
+        u = [qnorm%x, qnorm%y, qnorm%z]
+        uv = [u(2)*point(3)-u(3)*point(2), &
+            u(3)*point(1)-u(1)*point(3), &
+            u(1)*point(2)-u(2)*point(1)]
+        rotated = point + 2.0d0*(w*uv + [ &
+            u(2)*uv(3)-u(3)*uv(2), &
+            u(3)*uv(1)-u(1)*uv(3), &
+            u(1)*uv(2)-u(2)*uv(1)])
+    end function
+
 ! ------------------------------------------------------------------------------
     pure function quat_to_matrix(q) result(rst)
         !! Converts the quaternion to a 3-by-3 rotation matrix.
