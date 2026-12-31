@@ -167,14 +167,14 @@ Jacobians. Continuation is only used when explicitly selected.</p>
       <ul class="list-group">
           <li class="list-group-item">
             <ul class="list-inline">
-                <li>nonlin_types</li>
-                <li><a href='../module/linkage_nonlinear_solver.html'>linkage_nonlinear_solver</a></li>
-                <li>nonlin_least_squares</li>
-                <li>nonlin_continuation</li>
                 <li>nonlin_multi_eqn_mult_var</li>
-                <li><a href="http://fortranwiki.org/fortran/show/iso_fortran_env">iso_fortran_env</a></li>
+                <li><a href='../module/linkage_nonlinear_solver.html'>linkage_nonlinear_solver</a></li>
                 <li>nonlin_solve</li>
                 <li><a href='../module/linkage_equations.html'>linkage_equations</a></li>
+                <li>nonlin_types</li>
+                <li><a href="http://fortranwiki.org/fortran/show/iso_fortran_env">iso_fortran_env</a></li>
+                <li>nonlin_continuation</li>
+                <li>nonlin_least_squares</li>
             </ul>
           </li>
       </ul>
@@ -279,7 +279,7 @@ Levenberg-Marquardt, and the monitor receives no lambda.</p>
         </tr>
         <tr>
             <td>
-              <span class="anchor" id="variable-max_iterations~2"></span>
+              <span class="anchor" id="variable-max_iterations~4"></span>
               integer,
             </td>
               <td>public</td>
@@ -313,7 +313,7 @@ Levenberg-Marquardt, and the monitor receives no lambda.</p>
         </tr>
         <tr>
             <td>
-              <span class="anchor" id="variable-monitor"></span>
+              <span class="anchor" id="variable-monitor~2"></span>
               procedure(<a href='../interface/solver_monitor.html'>solver_monitor</a>),
             </td>
               <td>public,</td>
@@ -364,7 +364,7 @@ Levenberg-Marquardt, and the monitor receives no lambda.</p>
         </tr>
         <tr>
             <td>
-              <span class="anchor" id="variable-tolerance~2"></span>
+              <span class="anchor" id="variable-tolerance~4"></span>
               real(kind=real64),
             </td>
               <td>public</td>
@@ -392,7 +392,7 @@ Levenberg-Marquardt, and the monitor receives no lambda.</p>
                 <td>
 generic,
                   public
-                  :: <strong><a href='../type/linkage_continuation_solver.html#boundprocedure-assemble~2'>assemble</a></strong>
+                  :: <strong><a href='../type/linkage_continuation_solver.html#boundprocedure-assemble'>assemble</a></strong>
  =>
                     assemble_planar, assemble_spatial
                 </td>
@@ -410,7 +410,7 @@ generic,
                 <td>
                     procedure
                     ,                  public
-, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-get_behavior'>get_behavior</a></strong>
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-get_behavior~2'>get_behavior</a></strong>
 <small>Function</small>                </td>
                 <td></td>
               </tr>
@@ -434,7 +434,7 @@ generic,
                 <td>
                     procedure
                     ,                  public
-                  :: <strong><a href='../type/linkage_continuation_solver.html#boundprocedure-iterate~2'>iterate</a></strong>
+                  :: <strong><a href='../type/linkage_continuation_solver.html#boundprocedure-iterate'>iterate</a></strong>
  =>
                     continuation_iterate
 <small>Subroutine</small>                </td>
@@ -444,7 +444,7 @@ generic,
                 <td>
                     procedure
                     ,                  public
-, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-jacobian~2'>jacobian</a></strong>
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-jacobian~3'>jacobian</a></strong>
 <small>Subroutine</small>                </td>
                 <td></td>
               </tr>
@@ -460,7 +460,7 @@ generic,
                 <td>
                     procedure
                     ,                  public
-, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-residual~2'>residual</a></strong>
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-residual~3'>residual</a></strong>
 <small>Subroutine</small>                </td>
                 <td></td>
               </tr>
@@ -529,7 +529,7 @@ such as the banded ordering of variational steps.</p>
     <tbody>
         <tr>
             <td>
-              <span class="anchor" id="variable-max_iterations~2"></span>
+              <span class="anchor" id="variable-max_iterations~4"></span>
               integer,
             </td>
               <td>public</td>
@@ -546,7 +546,7 @@ such as the banded ordering of variational steps.</p>
         </tr>
         <tr>
             <td>
-              <span class="anchor" id="variable-monitor"></span>
+              <span class="anchor" id="variable-monitor~2"></span>
               procedure(<a href='../interface/solver_monitor.html'>solver_monitor</a>),
             </td>
               <td>public,</td>
@@ -580,7 +580,7 @@ such as the banded ordering of variational steps.</p>
         </tr>
         <tr>
             <td>
-              <span class="anchor" id="variable-tolerance~2"></span>
+              <span class="anchor" id="variable-tolerance~4"></span>
               real(kind=real64),
             </td>
               <td>public</td>
@@ -608,7 +608,7 @@ such as the banded ordering of variational steps.</p>
                 <td>
 generic,
                   public
-                  :: <strong><a href='../type/linkage_full_newton_solver.html#boundprocedure-assemble~3'>assemble</a></strong>
+                  :: <strong><a href='../type/linkage_full_newton_solver.html#boundprocedure-assemble~2'>assemble</a></strong>
  =>
                     assemble_planar, assemble_spatial
                 </td>
@@ -626,7 +626,7 @@ generic,
                 <td>
                     procedure
                     ,                  public
-, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-get_behavior'>get_behavior</a></strong>
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-get_behavior~2'>get_behavior</a></strong>
 <small>Function</small>                </td>
                 <td></td>
               </tr>
@@ -650,7 +650,7 @@ generic,
                 <td>
                     procedure
                     ,                  public
-                  :: <strong><a href='../type/linkage_full_newton_solver.html#boundprocedure-iterate~3'>iterate</a></strong>
+                  :: <strong><a href='../type/linkage_full_newton_solver.html#boundprocedure-iterate~2'>iterate</a></strong>
  =>
                     full_newton_iterate
 <small>Subroutine</small>                </td>
@@ -660,7 +660,7 @@ generic,
                 <td>
                     procedure
                     ,                  public
-, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-jacobian~2'>jacobian</a></strong>
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-jacobian~3'>jacobian</a></strong>
 <small>Subroutine</small>                </td>
                 <td></td>
               </tr>
@@ -676,7 +676,7 @@ generic,
                 <td>
                     procedure
                     ,                  public
-, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-residual~2'>residual</a></strong>
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-residual~3'>residual</a></strong>
 <small>Subroutine</small>                </td>
                 <td></td>
               </tr>
@@ -744,7 +744,7 @@ generic,
     <tbody>
         <tr>
             <td>
-              <span class="anchor" id="variable-max_iterations~2"></span>
+              <span class="anchor" id="variable-max_iterations~4"></span>
               integer,
             </td>
               <td>public</td>
@@ -761,7 +761,7 @@ generic,
         </tr>
         <tr>
             <td>
-              <span class="anchor" id="variable-monitor"></span>
+              <span class="anchor" id="variable-monitor~2"></span>
               procedure(<a href='../interface/solver_monitor.html'>solver_monitor</a>),
             </td>
               <td>public,</td>
@@ -795,7 +795,7 @@ generic,
         </tr>
         <tr>
             <td>
-              <span class="anchor" id="variable-tolerance~2"></span>
+              <span class="anchor" id="variable-tolerance~4"></span>
               real(kind=real64),
             </td>
               <td>public</td>
@@ -823,7 +823,7 @@ generic,
                 <td>
 generic,
                   public
-                  :: <strong><a href='../type/linkage_least_squares_solver.html#boundprocedure-assemble~4'>assemble</a></strong>
+                  :: <strong><a href='../type/linkage_least_squares_solver.html#boundprocedure-assemble~3'>assemble</a></strong>
  =>
                     assemble_planar, assemble_spatial
                 </td>
@@ -841,7 +841,7 @@ generic,
                 <td>
                     procedure
                     ,                  public
-, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-get_behavior'>get_behavior</a></strong>
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-get_behavior~2'>get_behavior</a></strong>
 <small>Function</small>                </td>
                 <td></td>
               </tr>
@@ -865,7 +865,7 @@ generic,
                 <td>
                     procedure
                     ,                  public
-                  :: <strong><a href='../type/linkage_least_squares_solver.html#boundprocedure-iterate~4'>iterate</a></strong>
+                  :: <strong><a href='../type/linkage_least_squares_solver.html#boundprocedure-iterate~3'>iterate</a></strong>
  =>
                     least_squares_iterate
 <small>Subroutine</small>                </td>
@@ -875,7 +875,7 @@ generic,
                 <td>
                     procedure
                     ,                  public
-, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-jacobian~2'>jacobian</a></strong>
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-jacobian~3'>jacobian</a></strong>
 <small>Subroutine</small>                </td>
                 <td></td>
               </tr>
@@ -891,7 +891,7 @@ generic,
                 <td>
                     procedure
                     ,                  public
-, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-residual~2'>residual</a></strong>
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-residual~3'>residual</a></strong>
 <small>Subroutine</small>                </td>
                 <td></td>
               </tr>
@@ -960,7 +960,7 @@ to Levenberg-Marquardt when there are more equations than unknowns.</p>
     <tbody>
         <tr>
             <td>
-              <span class="anchor" id="variable-max_iterations~2"></span>
+              <span class="anchor" id="variable-max_iterations~4"></span>
               integer,
             </td>
               <td>public</td>
@@ -977,7 +977,7 @@ to Levenberg-Marquardt when there are more equations than unknowns.</p>
         </tr>
         <tr>
             <td>
-              <span class="anchor" id="variable-monitor"></span>
+              <span class="anchor" id="variable-monitor~2"></span>
               procedure(<a href='../interface/solver_monitor.html'>solver_monitor</a>),
             </td>
               <td>public,</td>
@@ -1011,7 +1011,7 @@ to Levenberg-Marquardt when there are more equations than unknowns.</p>
         </tr>
         <tr>
             <td>
-              <span class="anchor" id="variable-tolerance~2"></span>
+              <span class="anchor" id="variable-tolerance~4"></span>
               real(kind=real64),
             </td>
               <td>public</td>
@@ -1056,7 +1056,7 @@ to Levenberg-Marquardt when there are more equations than unknowns.</p>
                 <td>
 generic,
                   public
-                  :: <strong><a href='../type/linkage_newton_solver.html#boundprocedure-assemble~5'>assemble</a></strong>
+                  :: <strong><a href='../type/linkage_newton_solver.html#boundprocedure-assemble~4'>assemble</a></strong>
  =>
                     assemble_planar, assemble_spatial
                 </td>
@@ -1074,7 +1074,7 @@ generic,
                 <td>
                     procedure
                     ,                  public
-, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-get_behavior'>get_behavior</a></strong>
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-get_behavior~2'>get_behavior</a></strong>
 <small>Function</small>                </td>
                 <td></td>
               </tr>
@@ -1098,7 +1098,7 @@ generic,
                 <td>
                     procedure
                     ,                  public
-                  :: <strong><a href='../type/linkage_newton_solver.html#boundprocedure-iterate~5'>iterate</a></strong>
+                  :: <strong><a href='../type/linkage_newton_solver.html#boundprocedure-iterate~4'>iterate</a></strong>
  =>
                     newton_iterate
 <small>Subroutine</small>                </td>
@@ -1108,7 +1108,7 @@ generic,
                 <td>
                     procedure
                     ,                  public
-, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-jacobian~2'>jacobian</a></strong>
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-jacobian~3'>jacobian</a></strong>
 <small>Subroutine</small>                </td>
                 <td></td>
               </tr>
@@ -1124,7 +1124,7 @@ generic,
                 <td>
                     procedure
                     ,                  public
-, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-residual~2'>residual</a></strong>
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-residual~3'>residual</a></strong>
 <small>Subroutine</small>                </td>
                 <td></td>
               </tr>
@@ -1189,7 +1189,7 @@ generic,
           <p class="text-right">
             Documentation generated by 
             <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
- on 2026-12-31 01:59            </p>
+ on 2026-12-31 02:00            </p>
         </div>
       </div>
       <br>
