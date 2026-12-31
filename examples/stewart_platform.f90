@@ -95,9 +95,8 @@ program stewart_platform
         orientation = quaternion(pose(i,4:7))
         call orientation%normalize()
         rotation = orientation%to_matrix()
-        motion(i,4) = atan2(rotation(3,2),rotation(3,3))*180/pi
-        motion(i,5) = asin(max(-1.0d0,min(1.0d0,-rotation(3,1))))*180/pi
-        motion(i,6) = atan2(rotation(2,1),rotation(1,1))*180/pi
+        call orientation%to_roll_pitch_yaw(motion(i,4), motion(i,5), &
+            motion(i,6), deg = .true.)
         do j = 1, 6
             arm = matmul(rotation,platform(1)%frames(j)%position)
             direction = pose(i,1:3) + arm - ground(j)%position

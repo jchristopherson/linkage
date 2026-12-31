@@ -682,7 +682,7 @@ contains
     end subroutine
 
 ! ------------------------------------------------------------------------------
-    pure subroutine quat_to_rpy(q, roll, pitch, yaw)
+    pure subroutine quat_to_rpy(q, roll, pitch, yaw, deg)
         !! Converts the quaternion to the equivalent Euler angles of roll, 
         !! pitch, and yaw.
         class(quaternion), intent(in) :: q
@@ -693,6 +693,11 @@ contains
             !! The pitch angle (rotation about the body y-axis), in radians.
         real(real64), intent(out) :: yaw
             !! The yaw angle (rotation about the body z-axis), in radians.
+        logical, intent(in), optional :: deg
+            !! An optional argument that overrides the default radians output
+            !! and instead outputs the angles in degrees if true.  If false,
+            !! or if not supplied, the angles maintain their default unit of
+            !! radians.
 
         ! Local Variables
         real(real64), parameter :: pi = 2.0d0 * acos(0.0d0)
@@ -710,6 +715,14 @@ contains
             atan2(sqrt((qw + qy)**2 + (qx - qz)**2), &
                 sqrt((qw - qy)**2 + (qx + qz)**2))
         yaw = atan2(2.0d0 * (qw * qz + qx * qy), 1.0d0 - 2.0d0 * (qy**2 + qz**2))
+
+        if (present(deg)) then
+            if (deg) then
+                roll = roll * 1.8d2 / pi
+                pitch = pitch * 1.8d2 / pi
+                yaw = yaw * 1.8d2 / pi
+            end if
+        end if
     end subroutine
 
 ! ------------------------------------------------------------------------------
