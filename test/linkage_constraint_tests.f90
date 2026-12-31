@@ -170,6 +170,7 @@ contains
                 1.0d-10)
         end do
         modes = analysis%motion_modes()
+        deallocate(product)
         product = matmul(jac, modes(:,1))
         call check_close("spatial motion", [maxval(abs(product))], [0.0d0], &
             1.0d-10)
