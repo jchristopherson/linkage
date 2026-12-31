@@ -37,13 +37,13 @@ prescribed-motion rates. It returns unallocated `q` and `v` on failure;
 branches. Redundant model constraints can still prevent integration.
 As with `planar_mechanism%initialize`, incompatible planar geometry
 terminates with an error. See the
-[Watt example](../../examples/watt_linkage.f90).
+[Watt example](../../../examples/watt_linkage.f90).
 
 ### Spatial and floating initialization
 
 Passing a `spatial_mechanism` to `assemble` accepts all seven joint kinds. Pack one guess for
 each scalar coordinate in joint order, using the
-[joint motion conventions](../kernel/README.md#joint-conventions); a fixed
+[joint motion conventions](../README.md#joint-conventions); a fixed
 joint contributes none. The `coordinates` array selects one-based **scalar
 indices into that packed list**, not joint IDs. For example, a cylindrical
 joint followed by a spherical joint has coordinates `[rz, z, rz, ry, rx]`.
@@ -164,7 +164,7 @@ also accepts `planar_prismatic_joint(body_a, body_b, point_a, point_b,
 orientation_a, orientation_b)` in an array of the existing
 `planar_revolute_joint` type.
 
-Continuing the four-bar example in [kernel](../kernel/README.md), add these
+Continuing the four-bar example in [kernel](../README.md), add these
 declarations alongside the earlier `use` and declaration statements:
 
 ```fortran
@@ -547,7 +547,7 @@ end program
 
 The actuator effort is $-\lambda$ for its row, not the kinematic multiplier
 `mu` or a bearing reaction. For a linear actuator, replace the hinge mount
-with two [frame indices](../kernel/README.md#element-mounts) and supply a
+with two [frame indices](../README.md#element-mounts) and supply a
 length profile. Do not prescribe a coordinate already fixed by other rows.
 Motion callbacks have the same [lifetime requirements](../dynamics/README.md#force-elements)
 as motor commands.
@@ -561,9 +561,9 @@ or a full `[q,v,lambda,mu]` state. It recomputes the multiplier blocks and
 does not modify the input. Positions and velocities must already satisfy
 the joint, quaternion and prescribed-motion constraints.
 
-The [pendulum comparison](../../examples/solver_comparison.f90) runs BDF
+The [pendulum comparison](../../../examples/solver_comparison.f90) runs BDF
 and the variational integrator on one model. Its
-[results discussion](../../README.md#constraint-drift-and-phase-drift)
+[results discussion](../../../README.md#constraint-drift-and-phase-drift)
 compares pin constraint residuals with the timing of successive swings.
 
 This example releases a unit-inertia rotor from one radian with a torsional

@@ -17,6 +17,24 @@ the transformation. Positions use consistent length units and orientations
 use nonzero quaternions. The spatial model requires finite properties,
 positive mass and a symmetric positive-definite inertia about the mass center.
 
+`rigid_pose%point_position(p)` transforms a local point to parent coordinates.
+`rigid_pose%validate()` rejects nonfinite positions and invalid quaternion
+norms. For a moving body, `rigid_body%frames(i)` is attachment frame `i`
+relative to the body origin; it is not an offset from the center of mass.
+
+After initialization, `mechanism` exposes immutable copies of the model:
+
+| Query | Meaning |
+| --- | --- |
+| `body_count()`, `joint_count()` | Counts of moving bodies and joints. |
+| `constraint_count()` | Nominal spatial joint-row count; it is not a rank. |
+| `get_body(id)`, `get_joint(id)` | Copies of a moving body or joint. |
+| `get_frame(body,id)` | A copied attachment frame; use body 0 for ground. |
+| `get_gravity()` | A copy of the world acceleration vector. |
+| `get_elements()` | Compiled force elements and prescribed motions. |
+| `closure_joints()` | Joint IDs excluded from the input-order spanning forest. |
+| `relative_pose(joint_id,q)` | Body-B-in-body-A pose including both frame offsets. |
+
 ### Serial example: a rotating arm with a slider
 
 The hinge rotates about world z. The second attachment on the arm is one

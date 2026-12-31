@@ -5,11 +5,11 @@
   [DH robotics](application/robotics/README.md).
 - [kernel](kernel/README.md) defines bodies, attachment frames, joints and
   topology, and reduces compatible mechanisms to planar equations.
-- [kinematics](kinematics/README.md) contains quaternion and rotation utilities.
-- [dynamics](dynamics/README.md) assembles spatial constraints and inertia,
+- [kinematics](kernel/kinematics/README.md) contains quaternion and rotation utilities.
+- [dynamics](kernel/dynamics/README.md) assembles spatial constraints and inertia,
   evaluates shared force elements and motion profiles, and recovers reactions.
-- [solvers](solvers/README.md) provides DIFFEQ GGL adapters, including
-  [sparse BDF](solvers/README.md#sparse-bdf), a fixed-step
+- [solvers](kernel/solvers/README.md) provides DIFFEQ GGL adapters, including
+  [sparse BDF](kernel/solvers/README.md#sparse-bdf), a fixed-step
   variational integrator, joint-space initialization, a simple solver and
   a common mechanical results interface.
 

@@ -93,6 +93,41 @@ Angles are in radians, counterclockwise positive.
   is `SOLVE_INCONSISTENT`.
 - Dimensions describe geometry only. They do not add joints or links.
 
+## Builder API
+
+Both builders share the planar topology methods on `planar_builder`:
+
+| Procedure | Purpose |
+| --- | --- |
+| `add_point(position)` | Add a world xy point and return its one-based ID. |
+| `set_point(id,position)` | Replace a point location before the next build. |
+| `get_points()` | Copy all specified point positions as a 2-by-N array. |
+| `add_link(points,mass,inertia,center_of_mass,local_center)` | Add a moving body and return its body ID. |
+| `add_revolute(link_a,link_b,point)` | Add a pin; `PLANAR_GROUND` selects fixed world ground. |
+| `add_slider(link_a,link_b,point,angle,from_link)` | Add a prismatic joint along a world or link-relative axis. |
+| `set_gravity(gravity)` | Set the world xy acceleration; it defaults to zero. |
+| `build(assembly,model,q,v,status,joints,speeds)` | Resolve and compile the mechanism and initial state. |
+
+The link overloads require positive mass and, except for a two-point link,
+an inertia about z at the mass center. A two-point link defaults to a uniform
+slender bar and uses the midpoint as its default mass center.
+
+### Loads and prescribed motion
+
+| Procedure | Purpose |
+| --- | --- |
+| `add_spring(link_a,point_a,link_b,point_b,stiffness,rest)` | Linear point-to-point spring; omitted `rest` is the built distance. |
+| `add_force(link_a,point_a,link_b,point_b,law)` | Custom or built-in distance force law. |
+| `add_joint_force(joint_id,law)` | Spring, damper or motor law mounted on a revolute or slider coordinate. |
+| `add_driver(joint_id,profile)` | Prescribe a relative joint angle or slide. |
+| `add_actuator(link_a,point_a,link_b,point_b,profile)` | Prescribe a distance between point mounts. |
+
+The `profile` callbacks return position, speed and acceleration as a three-
+component array. They must remain allocated and deterministic for the lifetime
+of the built mechanism. `driver_element(driver)` converts a driver ID into the
+element index used by `linkage_results`; applied forces precede drivers in that
+output order.
+
 On a sketched link, prefer `local_center` in `add_link` over `center_of_mass`,
 and `from_link=.true.` in `add_slider`. Both are measured in link axes, so they
 do not depend on how accurately the link was sketched.

@@ -1,6 +1,6 @@
 # Integrator benchmarks
 
-[Measured results](baseline.md) | [Solver settings](../src/solvers/README.md#linear-solvers-and-profiling)
+[Measured results](baseline.md) | [Solver settings](../src/kernel/solvers/README.md#linear-solvers-and-profiling)
 
 The [benchmark program](variational_benchmark.f90) compares five integrators
 in `integrators` mode and three BDF paths in `bdf` mode.
@@ -140,7 +140,7 @@ checking that 64 and 128 agree within `1e-7`. Each backend gets one
 warm-up and five timed runs, rotating execution order.
 
 - `dense`: standard GGL adapter and DIFFEQ's dense BDF.
-- `direct`: [sparse BDF adapter](../src/solvers/README.md#sparse-bdf)
+- `direct`: [sparse BDF adapter](../src/kernel/solvers/README.md#sparse-bdf)
   with the custom solver cleared and `DIFFEQ_SPARSE_DIRECT` selected.
 - `graph`: the same sparse adapter with LINKAGE's custom pivoted LU.
 
@@ -173,7 +173,7 @@ millisecond OpenMP timer on the baseline host.
 The final five timing columns partition `other_step_ms` into inertia,
 constraints, applied forces, residuals and the remainder (updates, checks,
 workspace and timing overhead). See the
-[profile fields](../src/solvers/README.md#linear-solvers-and-profiling).
+[profile fields](../src/kernel/solvers/README.md#linear-solvers-and-profiling).
 
 `batch` first checks both methods against the serial reference. Each
 `workers=` line measures 12 independent unprofiled solves with separate

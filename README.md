@@ -124,7 +124,7 @@ angle means the rotor has swung past equilibrium. The exact angle here
 is $\cos(2t)$. `solve_linkage` uses adaptive BDF by default. It checks
 the initial state and computes the required multipliers. For fixed-step
 variational integration and additional options, see the
-[simple solver guide](src/solvers/README.md#simple-solver-and-joint-space-initialization).
+[simple solver guide](src/kernel/solvers/README.md#simple-solver-and-joint-space-initialization).
 
 ## Architecture and API
 
@@ -138,7 +138,7 @@ assemble matrices or implement joint equations to get started.
 | 1. Describe the hardware | `rigid_body`, `rigid_pose`, `joint`, `force_element` | Set mass properties, attachment frames, connections and loads. |
 | 2. Assemble it | `mechanism%initialize` | Copy the physical definition, including ground frames and gravity, and identify loops. |
 | 3. Prepare the state | `nonlinear_solver%assemble`, for example `linkage_newton_solver` | Build a model and obtain consistent positions and rates from joint-space inputs, with an explicit base pose and velocity for floating components. |
-| 4. Advance time | `solve_linkage` | Return mechanical history and solver statistics. The [solver guide](src/solvers/README.md) also shows advanced solver configuration. |
+| 4. Advance time | `solve_linkage` | Return mechanical history and solver statistics. The [solver guide](src/kernel/solvers/README.md) also shows advanced solver configuration. |
 | 5. Ask physical questions | `linkage_results` | Query positions, velocities, accelerations, forces, moments, energy and constraint errors by body, joint or element ID. |
 
 ### Conventions to know before changing the example
@@ -150,7 +150,7 @@ assemble matrices or implement joint equations to get started.
   ground attachments are in world coordinates. Specify inertia about the
   mass center. Use radians and consistent units, for example meters,
   kilograms and seconds. See [frames and joints](src/kernel/README.md)
-  and [rotations and quaternions](src/kinematics/README.md).
+  and [rotations and quaternions](src/kernel/kinematics/README.md).
 - **Initial state:** The joint-space initializers can construct `q` and `v`
   from joint coordinates and speeds. When supplying body states directly, give
   positions and rates in body order. Each planar body contributes
@@ -158,13 +158,13 @@ assemble matrices or implement joint equations to get started.
   spatial body contributes `[x_cm,y_cm,z_cm,qw,qx,qy,qz]` and matching
   rates, **not** three angular velocities. Start with closed joints,
   unit quaternions and rates consistent with the constraints and drives.
-  See [spatial initialization](src/solvers/README.md#spatial-dynamics).
+  See [spatial initialization](src/kernel/solvers/README.md#spatial-dynamics).
 - **Results:** Each row is a requested output time. Try
   `history%body_position(1)`, `history%joint_force_history(1)` or
   `history%element_effort(1)`. A joint reaction defaults to the load
   on body B at the attachment in world axes. Use `on_a=.true.` for the
   other side. Actuator effort is separate from the ideal bearing load.
-  See the [results query table](src/solvers/README.md#mechanical-results).
+  See the [results query table](src/kernel/solvers/README.md#mechanical-results).
 - **Ownership:** Reinitialize the assembly and analysis model after
   changing their inputs. Keep callbacks and the data they refer to alive
   while using the model or querying results.
@@ -284,7 +284,7 @@ linkage. Use the previous solution as the next starting guess to follow
 the same assembly branch, as in the
 [four-bar sweep](#planar-four-bar-linkage). It does not compute forces.
 If you need the torque required to produce a known motion, use
-[prescribed motion](src/solvers/README.md#prescribed-motion) with a
+[prescribed motion](src/kernel/solvers/README.md#prescribed-motion) with a
 dynamic solver instead.
 
 **For dynamics, start with `bdf` if you are unsure.** All five integrators
@@ -324,8 +324,8 @@ Installing a custom linear solver does not remove these restrictions.
   GGL formulation has a singular mass matrix, so explicit Runge–Kutta
   methods and `adams` are not suitable. To switch between the four adaptive
   methods, change the imported solver type and its declaration, not the
-  mechanism. See the [planar](src/solvers/README.md#planar-dynamics) and
-  [spatial](src/solvers/README.md#spatial-dynamics) examples.
+  mechanism.   See the [planar](src/kernel/solvers/README.md#planar-dynamics) and
+  [spatial](src/kernel/solvers/README.md#spatial-dynamics) examples.
 - **Variational:** Pass the model and consistent `[q,v]` directly to
   `solve`. Use [uniform output times](#fixed-steps-with-a-coarser-output-grid)
   and increase `substeps` to refine the solution. The Newton tolerance
@@ -346,7 +346,7 @@ See the [five-integrator timing comparison](benchmarks/baseline.md#five-integrat
 for a wide hub and a narrow chain at the same sampled accuracy target.
 
 **BDF:** For long planar or spatial chains, try the opt-in
-[sparse BDF adapter](src/solvers/README.md#sparse-bdf). It groups Jacobian
+[sparse BDF adapter](src/kernel/solvers/README.md#sparse-bdf). It groups Jacobian
 evaluations by connectivity and reorders the Newton system. In the
 [BDF comparison](benchmarks/baseline.md#bdf-dense-and-sparse-newton-solves),
 it was 3.08 times as fast as dense BDF on a 24-link planar chain and
@@ -363,7 +363,7 @@ On the [benchmark host](benchmarks/baseline.md), a 128-link planar chain
 took 33 ms instead of 261 ms, including instantaneous loads. For parameter
 sweeps, four independent OpenMP workers delivered about three times the
 throughput of one. Four BLAS threads did **not** improve a single banded
-trajectory. See [profiling a solve](src/solvers/README.md#linear-solvers-and-profiling)
+trajectory. See [profiling a solve](src/kernel/solvers/README.md#linear-solvers-and-profiling)
 and [running the benchmarks](benchmarks/README.md) to check your model.
 
 ## Examples
@@ -558,7 +558,7 @@ call history%initialize(model, solver%get_ode_results())
 print *, maxval(history%constraint_error(), dim=1)
 ```
 
-The [solver guide](src/solvers/README.md#fixed-step-variational-integration)
+The [solver guide](src/kernel/solvers/README.md#fixed-step-variational-integration)
 includes a complete torsional oscillator and explains step-size selection.
 
 ### Two-link arm with a driven shoulder and a spring-damped elbow
@@ -646,7 +646,7 @@ call model%initialize(assembly)
 ```
 
 If the rotation is known instead, prescribe its time history and solve for
-the required torque. The [driven rotor example](src/solvers/README.md#prescribed-motion)
+the required torque. The [driven rotor example](src/kernel/solvers/README.md#prescribed-motion)
 demonstrates how to recover that torque separately from the bearing loads.
 
 ### Spatial conical pendulum
@@ -658,7 +658,7 @@ of inertia of 1 kg·m² about each principal axis. With gravity set to 6.4 m/s²
 along −z, an initial velocity of 1.2 m/s along +y and no spin about the
 pivot-to-center line produce steady precession. No motor drives the motion.
 
-After [initializing the spatial DAE](src/solvers/README.md#spatial-dynamics),
+After [initializing the spatial DAE](src/kernel/solvers/README.md#spatial-dynamics),
 the example integrates two revolutions with DIFFEQ's BDF solver. Ground is
 side A of the joint, so `on_a=.true.` selects the force **on the support**
 in world axes:
