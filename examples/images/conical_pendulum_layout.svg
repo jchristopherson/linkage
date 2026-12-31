@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="500"
+     viewBox="0 0 1000 500" role="img" aria-labelledby="title desc">
+  <title id="title">Spatial pendulum initial configuration</title>
+  <desc id="desc">The spherical joint is at the world origin. The mass
+    center starts at x 0.6, y 0, z minus 0.8 meters. The z axis points up,
+    gravity points down, and the initial velocity points along positive y.
+    Inclination is measured from the downward vertical. Azimuth is measured
+    in the horizontal plane from positive x toward positive y.</desc>
+  <defs>
+    <marker id="axis-arrow" viewBox="0 0 10 10" refX="9" refY="5"
+            markerWidth="8" markerHeight="8" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 10 5 0 10Z" fill="#50667b"/>
+    </marker>
+    <marker id="motion-arrow" viewBox="0 0 10 10" refX="9" refY="5"
+            markerWidth="10" markerHeight="10" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 10 5 0 10Z" fill="#bd490c"/>
+    </marker>
+  </defs>
+  <rect width="1000" height="500" rx="18" fill="#f6f9fc"/>
+  <g font-family="Segoe UI,Arial,sans-serif" fill="#173550" font-size="20">
+    <text x="35" y="42" font-size="25" font-weight="700">Spatial pendulum at the initial state</text>
+    <text x="35" y="70" fill="#50667b">Right-handed world axes · viewed from above · not to scale</text>
+    <g fill="none" stroke="#50667b" stroke-width="2.5" marker-end="url(#axis-arrow)">
+      <path d="M350 160 145 211"/>
+      <path d="M350 160 485 239"/>
+      <path d="M350 160 350 91"/>
+    </g>
+    <g fill="#50667b" font-weight="600">
+      <text x="105" y="219">+x</text>
+      <text x="496" y="251">+y</text>
+      <text x="362" y="97">+z</text>
+    </g>
+    <path d="M350 160V385" fill="none" stroke="#94a9bb"
+          stroke-width="2" stroke-dasharray="7 6"/>
+    <path d="M350 160 230 344" stroke="#194f78" stroke-width="7"/>
+    <path d="M350 220A60 60 0 0 1 317 210" fill="none"
+          stroke="#bd490c" stroke-width="2.5"/>
+    <text x="365" y="248" fill="#a53b08">inclination</text>
+    <circle cx="350" cy="160" r="13" fill="#fff" stroke="#173550" stroke-width="4"/>
+    <circle cx="350" cy="160" r="5" fill="#173550"/>
+    <circle cx="230" cy="344" r="11" fill="#fff" stroke="#173550" stroke-width="4"/>
+    <g fill="none" stroke="#bd490c" stroke-width="4" marker-end="url(#motion-arrow)">
+      <path d="M230 344 306 388"/>
+      <path d="M214 361V430"/>
+    </g>
+    <text x="318" y="400" fill="#a53b08">initial velocity: +y</text>
+    <text x="230" y="445" fill="#a53b08">gravity: −z</text>
+    <g fill="none" stroke="#94a9bb" stroke-width="2">
+      <path d="M337 150 280 120H120"/>
+    </g>
+    <text x="66" y="114">Spherical joint</text>
+    <text x="66" y="139" fill="#50667b">world origin</text>
+    <text x="35" y="295" font-weight="600">Mass center</text>
+    <text x="35" y="322">(0.6, 0, −0.8) m</text>
+    <text x="35" y="349" fill="#50667b">1 m from the pivot</text>
+    <text x="600" y="403">Azimuth: +x toward +y</text>
+    <text x="600" y="430" fill="#50667b">in the horizontal plane</text>
+    <text x="35" y="472" font-size="17" fill="#50667b">Line indicates pivot-to-center direction, not a modeled rod.</text>
+  </g>
+</svg>

@@ -318,6 +318,7 @@ contains
         real(real64), intent(in) :: scale
         real(real64), allocatable, intent(out), dimension(:) :: residual
         real(real64), allocatable, intent(out), dimension(:,:) :: jac
+        real(real64), allocatable, dimension(:,:) :: sketch
         real(real64) :: d(2), e(2), w(2), normal(2), gradient(2), r, offset
         integer :: i, row, a, b, c, nd, nf
 
@@ -393,9 +394,8 @@ contains
             if (allocated(this%fixes(i)%position)) then
                 d = this%fixes(i)%position
             else
-                associate (sketch => this%get_points())
-                    d = sketch(:,a)
-                end associate
+                if (.not.allocated(sketch)) sketch = this%get_points()
+                d = sketch(:,a)
             end if
             residual(row+1:row+2) = (points(:,a) - d)/scale
             call add_gradient(row+1, a, [1.0d0, 0.0d0])

@@ -1,7 +1,7 @@
 ! Copyright (c) 2022-2026 Jason Christopherson
 ! SPDX-License-Identifier: MIT
 program conical_pendulum
-    !! Integrate a freely precessing rigid pendulum for two revolutions.
+    !! Integrate a freely moving rigid pendulum for 2*pi seconds.
     use iso_fortran_env, only : real64
     use linkage, only : rigid_body, rigid_pose, mechanism, joint, &
         spherical_joint, spatial_mechanism, quaternion, quaternion_rate, &
@@ -41,7 +41,7 @@ program conical_pendulum
         body, &
         [joint(spherical_joint, 0, 1)], &
         [rigid_pose()], &
-        -6.4d0*z &
+        -9.81d0*z &
     )
     call model%initialize(assembly)
     call configure_spatial_dae(model, dae)
@@ -98,19 +98,6 @@ program conical_pendulum
         axis => panel(i)%get_x_axis()
         call axis%set_autoscale(.false.)
         call axis%set_limits(time(1), time(n))
-        ! Avoid magnifying solver noise in the two constant signals.
-        axis => panel(i)%get_y_axis()
-        call axis%set_autoscale(.false.)
-        select case (i)
-        case (1)
-            call axis%set_limits(30.0d0, 45.0d0)
-        case (2)
-            call axis%set_limits(0.0d0, 750.0d0)
-        case (3,4)
-            call axis%set_limits(-3.0d0, 3.0d0)
-        case (5)
-            call axis%set_limits(-8.0d0, 0.0d0)
-        end select
     end do
     do i = 1, 2
         call panel(i)%set_y_axis_title("Angle (degrees)")

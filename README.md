@@ -654,12 +654,20 @@ demonstrates how to recover that torque separately from the bearing loads.
 The [conical pendulum example](examples/conical_pendulum.f90) suspends a
 1 kg rigid body from a spherical joint at the origin. Its mass center starts
 at (0.6, 0, -0.8) m, one meter from the pivot. The body has a central moment
-of inertia of 1 kg·m² about each principal axis. With gravity set to 6.4 m/s²
+of inertia of 1 kg·m² about each principal axis. With gravity set to 9.81 m/s²
 along −z, an initial velocity of 1.2 m/s along +y and no spin about the
-pivot-to-center line produce steady precession. No motor drives the motion.
+pivot-to-center line, the body precesses while its inclination oscillates.
+No motor drives the motion.
+
+![Initial spatial pendulum geometry, world axes, gravity and initial velocity](examples/images/conical_pendulum_layout.svg)
+
+The inclination is measured from the downward vertical; azimuth is measured
+in the horizontal plane from +x toward +y. Initially they are approximately
+36.9° and 0°, respectively. The line in the diagram indicates the
+pivot-to-center direction, not a modeled rod.
 
 After [initializing the spatial DAE](src/kernel/solvers/README.md#spatial-dynamics),
-the example integrates two revolutions with DIFFEQ's BDF solver. Ground is
+the example integrates for $2\pi$ seconds with DIFFEQ's BDF solver. Ground is
 side A of the joint, so `on_a=.true.` selects the force **on the support**
 in world axes:
 
@@ -670,14 +678,14 @@ call history%initialize(model, solver%get_ode_results())
 force = history%joint_force_history(1, on_a=.true.)
 ```
 
+![Inclination and unwrapped azimuth of the pendulum](examples/images/pendulum_angles.png)
 ![World x, y and z components of the force on the pendulum support](examples/images/pendulum_reactions.png)
 
-The mass center traces a horizontal circle of radius 0.6 m at 2 rad/s.
-The horizontal components peak at 2.4 N a quarter turn apart. Together they
-form a rotating outward load equal and opposite to the centripetal force on
-the body. The vertical load stays at −6.4 N because the mass center does not
-accelerate vertically. The ideal spherical joint transmits no moment at the
-pivot.
+The inclination varies between approximately 29.6° and 36.9°, while the
+azimuth advances by more than two revolutions. The horizontal support loads
+rotate with the motion, and the vertical load varies from about −10.4 N to
+−9.2 N as the mass center accelerates vertically. The ideal spherical joint
+transmits no moment at the pivot.
 
 ### Planar four-bar linkage
 

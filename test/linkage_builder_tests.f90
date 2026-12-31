@@ -16,6 +16,7 @@ program linkage_builder_tests
     call loads_and_drivers()
     call dimensioned_four_bar()
     call dimensioned_guide()
+    call fixed_point_positions()
     call partial_and_conflicting()
     call finish_tests()
 contains
@@ -240,6 +241,28 @@ contains
             sqrt(3.0d0)/2 + 0.125d0],1.0d-10)
         call check_close("link-relative slide",v(4:5), &
             [cos(5*pi/6),sin(5*pi/6)],1.0d-10)
+    end subroutine
+
+    subroutine fixed_point_positions()
+        type(planar_dimension_builder) :: builder
+        real(real64), allocatable :: points(:,:)
+        integer :: a, b, status
+
+        a = builder%add_point([0.0d0,0.0d0])
+        b = builder%add_point([1.0d0,0.0d0])
+        call builder%fix_point(a)
+        call builder%fix_point(b,[3.0d0,0.0d0])
+        call builder%resolve_points(points,status)
+        if (status /= SOLVE_SUCCESS) error stop "fixed points"
+        call check_close("fixed point positions",[points], &
+            [0.0d0,0.0d0,3.0d0,0.0d0],1.0d-10)
+
+        call builder%set_point(a,[2.0d0,3.0d0])
+        call builder%set_point(b,[4.0d0,0.0d0])
+        call builder%resolve_points(points,status)
+        if (status /= SOLVE_SUCCESS) error stop "moved fixed points"
+        call check_close("moved fixed point positions",[points], &
+            [2.0d0,3.0d0,3.0d0,0.0d0],1.0d-10)
     end subroutine
 
     subroutine partial_and_conflicting()
