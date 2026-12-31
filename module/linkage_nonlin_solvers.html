@@ -1,0 +1,1226 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+   <meta name="description" content="LINKAGE is a Fortran 2018 library for the kinematics and dynamics of rigid-body mechanisms.">
+    <meta name="author" content="Jason Christopherson" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>linkage_nonlin_solvers &ndash; LINKAGE</title>
+
+    <link href="../css/bootstrap.min.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <link href="../css/font-awesome.min.css" rel="stylesheet">
+    <link href="../css/local.css" rel="stylesheet">
+    <link  href="../tipuesearch/tipuesearch.css" rel="stylesheet">
+
+    <!-- HTML5 shim and Respond.js for IE8 support of HTML5 elements and media queries -->
+    <!--[if lt IE 9]>
+      <script src="https://oss.maxcdn.com/html5shiv/3.7.2/html5shiv.min.js"></script>
+      <script src="https://oss.maxcdn.com/respond/1.4.2/respond.min.js"></script>
+    <![endif]-->
+    
+    <script src="../js/jquery-2.1.3.min.js"></script>
+    <script src="../js/svg-pan-zoom.min.js"></script>
+
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <nav class="navbar navbar-inverse navbar-fixed-top">
+      <div class="container">
+        <div class="navbar-header">
+          <button type="button" class="navbar-toggle collapsed" data-toggle="collapse" data-target="#navbar" aria-expanded="false" aria-controls="navbar">
+            <span class="sr-only">Toggle navigation</span>
+            <span class="icon-bar"></span>
+            <span class="icon-bar"></span>
+            <span class="icon-bar"></span>
+          </button>
+          <a class="navbar-brand" href="../index.html">LINKAGE </a>
+        </div>
+        <div id="navbar" class="navbar-collapse collapse">
+          <ul class="nav navbar-nav">
+            <li class="dropdown hidden-xs visible-sm visible-md hidden-lg">
+              <a href="#" class="dropdown-toggle"
+              data-toggle="dropdown" role="button"
+              aria-haspopup="true"
+     aria-expanded="false">Contents <span class="caret"></span></a>
+        <ul class="dropdown-menu">
+            <li><a href="../lists/files.html">Source Files</a></li>
+            <li><a href="../lists/modules.html">Modules</a></li>
+            <li><a href="../lists/procedures.html">Procedures</a></li>
+            <li><a href="../lists/absint.html">Abstract Interfaces</a></li>
+                   <li><a href="../lists/types.html">Derived Types</a></li>
+       
+            </ul>
+        
+            </li>
+<li class="visible-xs hidden-sm visible-lg"><a href="../lists/files.html">Source Files</a></li>
+<li class="visible-xs hidden-sm visible-lg"><a href="../lists/modules.html">Modules</a></li>
+<li class="visible-xs hidden-sm visible-lg"><a href="../lists/procedures.html">Procedures</a></li>
+<li class="visible-xs hidden-sm visible-lg"><a href="../lists/absint.html">Abstract Interfaces</a></li>
+                             <li class="visible-xs hidden-sm visible-lg"><a href="../lists/types.html">Derived Types</a></li>
+          </ul>
+        <form action="../search.html" class="navbar-form navbar-right" role="search">
+        <div class="form-group">
+          <input type="text" class="form-control" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+        </div>
+<!--
+        <button type="submit" class="btn btn-default">Submit</button>
+-->
+        </form>
+        </div><!--/.nav-collapse -->
+      </div>
+    </nav>
+
+    <div class="container">
+  <div class="row">
+    <h1>linkage_nonlin_solvers 
+    <small>Module</small>
+    
+    </h1>
+      <div class="row" id="info-bar">
+    <div class="col-lg-12">
+      <div class="well well-sm">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+          <li id="statements"><i class="fa fa-list-ol"></i>
+            <a data-toggle="tooltip"
+               data-placement="bottom" data-html="true"
+               title=" 3.3% of total for modules and submodules.">247 statements</a>
+          </li>
+
+            <li id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/linkage_nonlin_solvers.f90"> Source File</a>
+            </li>
+        </ul>
+        <ol class="breadcrumb in-well text-right">
+              <li><a href='../sourcefile/linkage_nonlin_solvers.f90.html'>linkage_nonlin_solvers.f90</a></li>
+          <li class="active">linkage_nonlin_solvers</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+  <script>
+    $(function () {
+    $('[data-toggle="tooltip"]').tooltip()
+    })
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+      <div class="panel panel-primary">
+      <div class="panel-heading text-left">
+        <h3 class="panel-title">
+          <a data-toggle="collapse" href="#types-0">Derived Types</a>
+        </h3>
+      </div>
+      <div id="types-0" class="panel-collapse collapse">
+        <div class="list-group">
+            <a class="list-group-item" href="../module/linkage_nonlin_solvers.html#type-linkage_continuation_solver">linkage_continuation_solver</a>
+            <a class="list-group-item" href="../module/linkage_nonlin_solvers.html#type-linkage_full_newton_solver">linkage_full_newton_solver</a>
+            <a class="list-group-item" href="../module/linkage_nonlin_solvers.html#type-linkage_least_squares_solver">linkage_least_squares_solver</a>
+            <a class="list-group-item" href="../module/linkage_nonlin_solvers.html#type-linkage_newton_solver">linkage_newton_solver</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <p>Provided implementations of <a href="../type/nonlinear_solver.html">nonlinear_solver</a>. All use analytic
+Jacobians. Continuation is only used when explicitly selected.</p>
+<br>        <div class="panel panel-default">
+      <div class="panel-heading">
+        <h3 class="panel-title">Uses</h3>
+      </div>
+      <ul class="list-group">
+          <li class="list-group-item">
+            <ul class="list-inline">
+                <li>nonlin_types</li>
+                <li><a href='../module/linkage_nonlinear_solver.html'>linkage_nonlinear_solver</a></li>
+                <li>nonlin_least_squares</li>
+                <li>nonlin_continuation</li>
+                <li>nonlin_multi_eqn_mult_var</li>
+                <li><a href="http://fortranwiki.org/fortran/show/iso_fortran_env">iso_fortran_env</a></li>
+                <li>nonlin_solve</li>
+                <li><a href='../module/linkage_equations.html'>linkage_equations</a></li>
+            </ul>
+          </li>
+      </ul>
+    </div>
+
+    
+    <br>
+
+    <section class="visible-xs visible-sm hidden-md">
+        <h3>Contents</h3>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+      <div class="panel panel-primary">
+      <div class="panel-heading text-left">
+        <h3 class="panel-title">
+          <a data-toggle="collapse" href="#types-1">Derived Types</a>
+        </h3>
+      </div>
+      <div id="types-1" class="panel-collapse collapse">
+        <div class="list-group">
+            <a class="list-group-item" href="../module/linkage_nonlin_solvers.html#type-linkage_continuation_solver">linkage_continuation_solver</a>
+            <a class="list-group-item" href="../module/linkage_nonlin_solvers.html#type-linkage_full_newton_solver">linkage_full_newton_solver</a>
+            <a class="list-group-item" href="../module/linkage_nonlin_solvers.html#type-linkage_least_squares_solver">linkage_least_squares_solver</a>
+            <a class="list-group-item" href="../module/linkage_nonlin_solvers.html#type-linkage_newton_solver">linkage_newton_solver</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+
+
+    </section>
+    <br class="visible-xs visible-sm hidden-md">
+
+
+    
+    
+
+    
+    <section>
+     <h2>Derived Types</h2>
+       <div class="panel panel-default">
+    <div class="panel-heading codesum">
+      <span class="anchor" id="type-linkage_continuation_solver"></span>
+      <h3>
+        type, public, extends(<a href='../type/nonlinear_solver.html'>nonlinear_solver</a>)&nbsp;::&nbsp;
+        <a href='../type/linkage_continuation_solver.html'>linkage_continuation_solver</a>
+        
+      </h3>
+    </div>
+    <div class="panel-body">
+      <p>Follow the Newton homotopy F(x) = (1 - lambda) F(x0) from the
+initial estimate x0. Useful near singular configurations, though it
+cannot guarantee which branch is followed through one. Here
+max_iterations limits each corrector rather than the path length.
+The homotopy path generally does not exist when there are more
+equations than unknowns, so such systems fall back to
+Levenberg-Marquardt, and the monitor receives no lambda.</p>
+
+        <h4>Components</h4>
+          <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th>Type</th>
+<th>Visibility</th>        <th>Attributes</th>
+        <th></th>
+        <th>Name</th>
+<th></th><th>Initial</th>        <th></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-initial_step"></span>
+              real(kind=real64),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>initial_step</strong></td>
+<td> =</td>
+                <td>1.0d-1</td>
+            <td>
+<p>First continuation step.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-max_iterations~2"></span>
+              integer,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>max_iterations</strong></td>
+<td> =</td>
+                <td>40</td>
+            <td>
+<p>Iteration limit of the underlying method.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-minimum_step"></span>
+              real(kind=real64),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>minimum_step</strong></td>
+<td> =</td>
+                <td>1.0d-8</td>
+            <td>
+<p>Give up when the step must shrink below this.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-monitor"></span>
+              procedure(<a href='../interface/solver_monitor.html'>solver_monitor</a>),
+            </td>
+              <td>public,</td>
+            <td>
+              pointer, nopass
+            </td>
+            <td>::</td>
+            <td><strong>monitor</strong></td>
+<td>=&gt; </td>
+                <td>null()</td>
+            <td>
+<p>Optional progress observer.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-pseudo_arclength"></span>
+              logical,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>pseudo_arclength</strong></td>
+<td> =</td>
+                <td>.true.</td>
+            <td>
+<p>Follow arc length so the path may turn in lambda.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-record_history"></span>
+              logical,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>record_history</strong></td>
+<td> =</td>
+                <td>.false.</td>
+            <td>
+<p>Keep the per-iteration convergence history of each solve.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-tolerance~2"></span>
+              real(kind=real64),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>tolerance</strong></td>
+<td> =</td>
+                <td>1.0d-11</td>
+            <td>
+<p>Absolute infinity-norm tolerance on the equations.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+
+
+        <h4>Type-Bound Procedures</h4>
+        <table class="table table-striped varlist">
+          <tbody>
+              <tr>
+                <td>
+generic,
+                  public
+                  :: <strong><a href='../type/linkage_continuation_solver.html#boundprocedure-assemble~2'>assemble</a></strong>
+ =>
+                    assemble_planar, assemble_spatial
+                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-equation_count~2'>equation_count</a></strong>
+<small>Function</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-get_behavior'>get_behavior</a></strong>
+<small>Function</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-get_equations'>get_equations</a></strong>
+<small>Function</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-get_last_estimate'>get_last_estimate</a></strong>
+<small>Subroutine</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+                  :: <strong><a href='../type/linkage_continuation_solver.html#boundprocedure-iterate~2'>iterate</a></strong>
+ =>
+                    continuation_iterate
+<small>Subroutine</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-jacobian~2'>jacobian</a></strong>
+<small>Subroutine</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-report_progress'>report_progress</a></strong>
+<small>Subroutine</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-residual~2'>residual</a></strong>
+<small>Subroutine</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-set_behavior'>set_behavior</a></strong>
+<small>Subroutine</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+generic,
+                  public
+                  :: <strong><a href='../type/linkage_continuation_solver.html#boundprocedure-solve~2'>solve</a></strong>
+ =>
+                    solve_planar, solve_spatial
+                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-solve_equations'>solve_equations</a></strong>
+<small>Subroutine</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-solve_linear'>solve_linear</a></strong>
+<small>Subroutine</small>                </td>
+                <td></td>
+              </tr>
+          </tbody>
+        </table>
+    </div>
+  </div>
+
+       <div class="panel panel-default">
+    <div class="panel-heading codesum">
+      <span class="anchor" id="type-linkage_full_newton_solver"></span>
+      <h3>
+        type, public, extends(<a href='../type/nonlinear_solver.html'>nonlinear_solver</a>)&nbsp;::&nbsp;
+        <a href='../type/linkage_full_newton_solver.html'>linkage_full_newton_solver</a>
+        
+      </h3>
+    </div>
+    <div class="panel-body">
+      <p>Undamped Newton iteration using the structure of the equations,
+such as the banded ordering of variational steps.</p>
+
+        <h4>Components</h4>
+          <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th>Type</th>
+<th>Visibility</th>        <th>Attributes</th>
+        <th></th>
+        <th>Name</th>
+<th></th><th>Initial</th>        <th></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-max_iterations~2"></span>
+              integer,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>max_iterations</strong></td>
+<td> =</td>
+                <td>40</td>
+            <td>
+<p>Iteration limit of the underlying method.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-monitor"></span>
+              procedure(<a href='../interface/solver_monitor.html'>solver_monitor</a>),
+            </td>
+              <td>public,</td>
+            <td>
+              pointer, nopass
+            </td>
+            <td>::</td>
+            <td><strong>monitor</strong></td>
+<td>=&gt; </td>
+                <td>null()</td>
+            <td>
+<p>Optional progress observer.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-record_history"></span>
+              logical,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>record_history</strong></td>
+<td> =</td>
+                <td>.false.</td>
+            <td>
+<p>Keep the per-iteration convergence history of each solve.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-tolerance~2"></span>
+              real(kind=real64),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>tolerance</strong></td>
+<td> =</td>
+                <td>1.0d-11</td>
+            <td>
+<p>Absolute infinity-norm tolerance on the equations.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+
+
+        <h4>Type-Bound Procedures</h4>
+        <table class="table table-striped varlist">
+          <tbody>
+              <tr>
+                <td>
+generic,
+                  public
+                  :: <strong><a href='../type/linkage_full_newton_solver.html#boundprocedure-assemble~3'>assemble</a></strong>
+ =>
+                    assemble_planar, assemble_spatial
+                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-equation_count~2'>equation_count</a></strong>
+<small>Function</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-get_behavior'>get_behavior</a></strong>
+<small>Function</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-get_equations'>get_equations</a></strong>
+<small>Function</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-get_last_estimate'>get_last_estimate</a></strong>
+<small>Subroutine</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+                  :: <strong><a href='../type/linkage_full_newton_solver.html#boundprocedure-iterate~3'>iterate</a></strong>
+ =>
+                    full_newton_iterate
+<small>Subroutine</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-jacobian~2'>jacobian</a></strong>
+<small>Subroutine</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-report_progress'>report_progress</a></strong>
+<small>Subroutine</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-residual~2'>residual</a></strong>
+<small>Subroutine</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-set_behavior'>set_behavior</a></strong>
+<small>Subroutine</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+generic,
+                  public
+                  :: <strong><a href='../type/linkage_full_newton_solver.html#boundprocedure-solve~3'>solve</a></strong>
+ =>
+                    solve_planar, solve_spatial
+                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-solve_equations'>solve_equations</a></strong>
+<small>Subroutine</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-solve_linear'>solve_linear</a></strong>
+<small>Subroutine</small>                </td>
+                <td></td>
+              </tr>
+          </tbody>
+        </table>
+    </div>
+  </div>
+
+       <div class="panel panel-default">
+    <div class="panel-heading codesum">
+      <span class="anchor" id="type-linkage_least_squares_solver"></span>
+      <h3>
+        type, public, extends(<a href='../type/nonlinear_solver.html'>nonlinear_solver</a>)&nbsp;::&nbsp;
+        <a href='../type/linkage_least_squares_solver.html'>linkage_least_squares_solver</a>
+        
+      </h3>
+    </div>
+    <div class="panel-body">
+      <p>nonlin's Levenberg-Marquardt method.</p>
+
+        <h4>Components</h4>
+          <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th>Type</th>
+<th>Visibility</th>        <th>Attributes</th>
+        <th></th>
+        <th>Name</th>
+<th></th><th>Initial</th>        <th></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-max_iterations~2"></span>
+              integer,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>max_iterations</strong></td>
+<td> =</td>
+                <td>40</td>
+            <td>
+<p>Iteration limit of the underlying method.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-monitor"></span>
+              procedure(<a href='../interface/solver_monitor.html'>solver_monitor</a>),
+            </td>
+              <td>public,</td>
+            <td>
+              pointer, nopass
+            </td>
+            <td>::</td>
+            <td><strong>monitor</strong></td>
+<td>=&gt; </td>
+                <td>null()</td>
+            <td>
+<p>Optional progress observer.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-record_history"></span>
+              logical,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>record_history</strong></td>
+<td> =</td>
+                <td>.false.</td>
+            <td>
+<p>Keep the per-iteration convergence history of each solve.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-tolerance~2"></span>
+              real(kind=real64),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>tolerance</strong></td>
+<td> =</td>
+                <td>1.0d-11</td>
+            <td>
+<p>Absolute infinity-norm tolerance on the equations.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+
+
+        <h4>Type-Bound Procedures</h4>
+        <table class="table table-striped varlist">
+          <tbody>
+              <tr>
+                <td>
+generic,
+                  public
+                  :: <strong><a href='../type/linkage_least_squares_solver.html#boundprocedure-assemble~4'>assemble</a></strong>
+ =>
+                    assemble_planar, assemble_spatial
+                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-equation_count~2'>equation_count</a></strong>
+<small>Function</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-get_behavior'>get_behavior</a></strong>
+<small>Function</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-get_equations'>get_equations</a></strong>
+<small>Function</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-get_last_estimate'>get_last_estimate</a></strong>
+<small>Subroutine</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+                  :: <strong><a href='../type/linkage_least_squares_solver.html#boundprocedure-iterate~4'>iterate</a></strong>
+ =>
+                    least_squares_iterate
+<small>Subroutine</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-jacobian~2'>jacobian</a></strong>
+<small>Subroutine</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-report_progress'>report_progress</a></strong>
+<small>Subroutine</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-residual~2'>residual</a></strong>
+<small>Subroutine</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-set_behavior'>set_behavior</a></strong>
+<small>Subroutine</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+generic,
+                  public
+                  :: <strong><a href='../type/linkage_least_squares_solver.html#boundprocedure-solve~4'>solve</a></strong>
+ =>
+                    solve_planar, solve_spatial
+                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-solve_equations'>solve_equations</a></strong>
+<small>Subroutine</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-solve_linear'>solve_linear</a></strong>
+<small>Subroutine</small>                </td>
+                <td></td>
+              </tr>
+          </tbody>
+        </table>
+    </div>
+  </div>
+
+       <div class="panel panel-default">
+    <div class="panel-heading codesum">
+      <span class="anchor" id="type-linkage_newton_solver"></span>
+      <h3>
+        type, public, extends(<a href='../type/nonlinear_solver.html'>nonlinear_solver</a>)&nbsp;::&nbsp;
+        <a href='../type/linkage_newton_solver.html'>linkage_newton_solver</a>
+        
+      </h3>
+    </div>
+    <div class="panel-body">
+      <p>nonlin's Newton method with a backtracking line search. Falls back
+to Levenberg-Marquardt when there are more equations than unknowns.</p>
+
+        <h4>Components</h4>
+          <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th>Type</th>
+<th>Visibility</th>        <th>Attributes</th>
+        <th></th>
+        <th>Name</th>
+<th></th><th>Initial</th>        <th></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-max_iterations~2"></span>
+              integer,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>max_iterations</strong></td>
+<td> =</td>
+                <td>40</td>
+            <td>
+<p>Iteration limit of the underlying method.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-monitor"></span>
+              procedure(<a href='../interface/solver_monitor.html'>solver_monitor</a>),
+            </td>
+              <td>public,</td>
+            <td>
+              pointer, nopass
+            </td>
+            <td>::</td>
+            <td><strong>monitor</strong></td>
+<td>=&gt; </td>
+                <td>null()</td>
+            <td>
+<p>Optional progress observer.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-record_history"></span>
+              logical,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>record_history</strong></td>
+<td> =</td>
+                <td>.false.</td>
+            <td>
+<p>Keep the per-iteration convergence history of each solve.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-tolerance~2"></span>
+              real(kind=real64),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>tolerance</strong></td>
+<td> =</td>
+                <td>1.0d-11</td>
+            <td>
+<p>Absolute infinity-norm tolerance on the equations.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-use_line_search"></span>
+              logical,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>use_line_search</strong></td>
+<td> =</td>
+                <td>.true.</td>
+            <td>
+<p>Disable to take full Newton steps.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+
+
+        <h4>Type-Bound Procedures</h4>
+        <table class="table table-striped varlist">
+          <tbody>
+              <tr>
+                <td>
+generic,
+                  public
+                  :: <strong><a href='../type/linkage_newton_solver.html#boundprocedure-assemble~5'>assemble</a></strong>
+ =>
+                    assemble_planar, assemble_spatial
+                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-equation_count~2'>equation_count</a></strong>
+<small>Function</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-get_behavior'>get_behavior</a></strong>
+<small>Function</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-get_equations'>get_equations</a></strong>
+<small>Function</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-get_last_estimate'>get_last_estimate</a></strong>
+<small>Subroutine</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+                  :: <strong><a href='../type/linkage_newton_solver.html#boundprocedure-iterate~5'>iterate</a></strong>
+ =>
+                    newton_iterate
+<small>Subroutine</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-jacobian~2'>jacobian</a></strong>
+<small>Subroutine</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-report_progress'>report_progress</a></strong>
+<small>Subroutine</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-residual~2'>residual</a></strong>
+<small>Subroutine</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-set_behavior'>set_behavior</a></strong>
+<small>Subroutine</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+generic,
+                  public
+                  :: <strong><a href='../type/linkage_newton_solver.html#boundprocedure-solve~5'>solve</a></strong>
+ =>
+                    solve_planar, solve_spatial
+                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-solve_equations'>solve_equations</a></strong>
+<small>Subroutine</small>                </td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>
+                    procedure
+                    ,                  public
+, non_overridable                  :: <strong><a href='../type/nonlinear_solver.html#boundprocedure-solve_linear'>solve_linear</a></strong>
+<small>Subroutine</small>                </td>
+                <td></td>
+              </tr>
+          </tbody>
+        </table>
+    </div>
+  </div>
+
+    </section>
+  <br>
+    
+
+
+
+
+    </div>
+  </div>
+
+    <hr>    
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+      <div class="row">
+        <div class="col-xs-6 col-md-6"><p>LINKAGE was developed by Jason Christopherson<br>&copy; 2026 
+</p>
+        </div>
+        <div class="col-xs-6 col-md-6">
+          <p class="text-right">
+            Documentation generated by 
+            <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-31 01:59            </p>
+        </div>
+      </div>
+      <br>
+      </div> <!-- /container -->    
+    </footer>
+
+    <!-- Bootstrap core JavaScript
+    ================================================== -->
+    <!-- Placed at the end of the document so the pages load faster -->
+<!--
+    <script src="https://ajax.googleapis.com/ajax/libs/jquery/1.11.1/jquery.min.js"></script>
+-->
+    <script src="../js/bootstrap.min.js"></script>
+    <!-- IE10 viewport hack for Surface/desktop Windows 8 bug -->
+    <script src="../js/ie10-viewport-bug-workaround.js"></script>
+
+    <!-- MathJax JavaScript
+    ================================================== -->
+    <!-- Placed at the end of the document so the pages load faster -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { extensions: ['AMSmath.js','AMSsymbols.js','noErrors.js','noUndefined.js'], equationNumbers: { autoNumber: 'AMS' } },
+        jax: ['input/TeX','input/MathML','output/HTML-CSS'],
+        extensions: ['tex2jax.js','mml2jax.js','MathMenu.js','MathZoom.js']
+      });
+    </script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.1/MathJax.js?config=TeX-AMS-MML_HTMLorMML"></script>
+    
+    <script src="../tipuesearch/tipuesearch_content.js"></script>
+    <script src="../tipuesearch/tipuesearch_set.js"></script>
+    <script src="../tipuesearch/tipuesearch.js"></script>
+    
+  </body>
+</html>
