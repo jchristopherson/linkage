@@ -20,6 +20,7 @@ program watt_linkage
     type(planar_mechanism) :: model
     type(linkage_results) :: history
     type(linkage_solve_status) :: result
+    type(linkage_newton_solver) :: solver
     type(plot_2d) :: angles, path
     class(legend), pointer :: key
     integer :: i, status
@@ -53,9 +54,9 @@ program watt_linkage
     ! Joint-angle guesses select the pictured branch. Only joint 1's
     ! angle and speed are independent; closure determines all others.
     guess = [0.0d0, pi/3, pi/3, -2*pi/3, pi/2, phi-pi/2, pi/3-phi]
-    call initialize_planar_state(assembly, model, guess, [1], [0.0d0], &
+    call solver%assemble(assembly, model, guess, [1], [0.0d0], &
         [0.4d0], q, v, status)
-    if (status /= INITIAL_SUCCESS) error stop "Watt initialization failed"
+    if (status /= SOLVE_SUCCESS) error stop "Watt initialization failed"
     time = [(1.0d0*(i-1)/(n-1), i=1,n)]
     call solve_linkage(model, time, q, v, history, result)
     if (result%code /= SOLVE_SUCCESS) then

@@ -20,6 +20,7 @@ program linkage_planar_dae_tests
     type(ggl_container) :: dae
     type(bdf) :: integrator
     type(variational_integrator) :: vi
+    type(linkage_newton_solver) :: configuration
     type(ode_callback_error) :: err
     type(ode_results) :: results
     type(linkage_results) :: history
@@ -72,9 +73,9 @@ program linkage_planar_dae_tests
 
     estimate = q
     estimate(3) = estimate(3) + 0.15d0
-    call model%solve_configuration(estimate, [1,2,4,5,6,7,8,9], &
-        1.0d-12, 30, status)
-    if (status /= PLANAR_SOLVE_SUCCESS) &
+    configuration%tolerance = 1.0d-12
+    call configuration%solve(model, estimate, [1,2,4,5,6,7,8,9], status)
+    if (status /= SOLVE_SUCCESS) &
         error stop 'four-bar configuration solve failed'
     call model%constraints(estimate, g)
     call check_close('solved configuration closure', g, 0.0d0*g, 1.0d-12)
@@ -86,9 +87,10 @@ program linkage_planar_dae_tests
     estimate = q
     estimate(3) = estimate(3) + 0.15d0
     direction = estimate
-    call model%solve_configuration(estimate, [1,2,4,5,6,7,8,9], &
-        1.0d-15, 1, status)
-    if (status /= PLANAR_SOLVE_NO_CONVERGENCE) &
+    configuration%tolerance = 1.0d-15
+    configuration%max_iterations = 1
+    call configuration%solve(model, estimate, [1,2,4,5,6,7,8,9], status)
+    if (status /= SOLVE_NO_CONVERGENCE) &
         error stop 'expected configuration nonconvergence'
     call check_close('failed solve retains estimate', estimate, direction)
 
@@ -224,9 +226,10 @@ program linkage_planar_dae_tests
     call check_close('large translation retains angular Jacobian', &
         j_offset(:,3), [-1.0d0, 0.0d0])
     q_offset = [0.0d0, 0.0d0, 0.0d0]
-    call offset_model%solve_configuration(q_offset, [2,3], &
-        1.0d-12, 10, status)
-    if (status /= PLANAR_SOLVE_SINGULAR) &
+    configuration%tolerance = 1.0d-12
+    configuration%max_iterations = 10
+    call configuration%solve(offset_model, q_offset, [2,3], status)
+    if (status /= SOLVE_SINGULAR) &
         error stop 'expected singular configuration Jacobian'
     call check_close('singular solve retains estimate', q_offset, &
         [0.0d0, 0.0d0, 0.0d0])
@@ -269,7 +272,7 @@ contains
             initial(3*j-2) = j-0.5d0
         end do
         spring(1) = force_element(body_a=1,body_b=7,frame_a=1,frame_b=2, &
-            stiffness=2.0d0,rest=6.0d0)
+            law=linear_spring(stiffness=2.0d0,rest=6.0d0))
         call mechanism_data%initialize(links,pins,[rigid_pose()], &
             [0.0d0,-9.81d0,0.0d0],spring)
         call chain%initialize(mechanism_data)

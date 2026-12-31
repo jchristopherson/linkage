@@ -12,6 +12,7 @@ program linkage_simple_tests
     type(planar_mechanism) :: model
     type(linkage_results) :: history
     type(linkage_solve_status) :: result
+    type(linkage_newton_solver) :: solver
     real(real64), allocatable :: q(:), v(:)
     real(real64) :: guess(4), g(8), jac(8,9), t(3)
     real(real64), parameter :: pi = acos(-1.0d0)
@@ -22,9 +23,9 @@ program linkage_simple_tests
     pins(1) = joint(revolute_joint, 1, 0)
     call assembly%initialize(bodies(:1), pins(:1), [rigid_pose()], &
         [0.0d0,0.0d0,0.0d0])
-    call initialize_planar_state(assembly, model, [-0.5d0], [1], &
+    call solver%assemble(assembly, model, [-0.5d0], [1], &
         [-0.5d0], [-0.3d0], q, v, status)
-    if (status /= INITIAL_SUCCESS) error stop "tree initialization"
+    if (status /= SOLVE_SUCCESS) error stop "tree initialization"
     call check_close("tree position", q, &
         [0.5d0*cos(0.5d0),0.5d0*sin(0.5d0),0.5d0], 1.0d-10)
     call check_close("tree velocity", v, &
@@ -65,9 +66,9 @@ program linkage_simple_tests
     pins(4) = joint(revolute_joint,3,0,1,2)
     call assembly%initialize(bodies, pins, ground, [0.0d0,0.0d0,0.0d0])
     guess = [0.0d0,pi/3,pi/3,-2*pi/3]
-    call initialize_planar_state(assembly, model, guess, [1], [0.1d0], &
+    call solver%assemble(assembly, model, guess, [1], [0.1d0], &
         [0.2d0], q, v, status)
-    if (status /= INITIAL_SUCCESS) error stop "loop initialization"
+    if (status /= SOLVE_SUCCESS) error stop "loop initialization"
     call model%constraints(q, g)
     call model%jacobian(q, jac)
     call check_close("loop closure", g, 0.0d0*g, 1.0d-10)
@@ -75,13 +76,13 @@ program linkage_simple_tests
     call check_close("input angle and speed", [q(3),v(3)], &
         [0.1d0,0.2d0], 1.0d-10)
     if (q(5) <= 0.0d0) error stop "wrong assembly branch"
-    call initialize_planar_state(assembly, model, -guess, [1], [0.1d0], &
+    call solver%assemble(assembly, model, -guess, [1], [0.1d0], &
         [0.2d0], q, v, status)
-    if (status /= INITIAL_SUCCESS) error stop "opposite branch initialization"
+    if (status /= SOLVE_SUCCESS) error stop "opposite branch initialization"
     if (q(5) >= 0.0d0) error stop "opposite assembly branch"
-    call initialize_planar_state(assembly, model, guess, [1,1], &
+    call solver%assemble(assembly, model, guess, [1,1], &
         [0.0d0,0.0d0], [0.0d0,0.0d0], q, v, status)
-    if (status /= INITIAL_INVALID_INPUT .or. allocated(q) .or. allocated(v)) &
+    if (status /= SOLVE_INVALID_INPUT .or. allocated(q) .or. allocated(v)) &
         error stop "invalid joint selection"
     call check_driven()
     call check_spatial()
@@ -123,9 +124,9 @@ contains
         base(1)%linear_velocity = [0.3d0,-0.1d0,0.0d0]
         base(1)%angular_velocity = [0.0d0,0.0d0,0.4d0]
         guesses = [0.0d0,pi/3,pi/3,-2*pi/3]
-        call initialize_planar_state(linkage_assembly, linkage_model, guesses, &
+        call solver%assemble(linkage_assembly, linkage_model, guesses, &
             [1], [0.1d0], [0.2d0], position, velocity, state, bases=base)
-        if (state /= INITIAL_SUCCESS) error stop "floating planar loop initialization"
+        if (state /= SOLVE_SUCCESS) error stop "floating planar loop initialization"
         call linkage_model%constraints(position,residual)
         call linkage_model%jacobian(position,gradient)
         call check_close("floating planar loop closure", residual, 0.0d0*residual, 1.0d-10)
@@ -160,9 +161,9 @@ contains
             quaternion(0.3d0,[0.0d0,0.0d0,1.0d0]))
         base(1)%linear_velocity = [0.2d0,-0.1d0,0.0d0]
         base(1)%angular_velocity = [0.0d0,0.0d0,0.4d0]
-        call initialize_planar_state(linkage_assembly, linkage_model, [0.5d0], &
+        call solver%assemble(linkage_assembly, linkage_model, [0.5d0], &
             [1], [0.5d0], [0.6d0], position, velocity, state, bases=base)
-        if (state /= INITIAL_SUCCESS) error stop "floating planar initialization"
+        if (state /= SOLVE_SUCCESS) error stop "floating planar initialization"
         arm = matmul(base(1)%pose%orientation%to_matrix(), bars(1)%center_of_mass)
         call check_close("floating planar base position", position(:3), &
             [1.0d0+arm(1),2.0d0+arm(2),0.3d0], 1.0d-10)
@@ -178,21 +179,21 @@ contains
         if (code%code /= SOLVE_SUCCESS) error stop "floating planar solve"
         joint_values = samples%joint_angle(1)
         call check_close("floating planar joint", joint_values(:1), [0.5d0], 1.0d-10)
-        call initialize_planar_state(linkage_assembly, linkage_model, [0.5d0], &
+        call solver%assemble(linkage_assembly, linkage_model, [0.5d0], &
             [1], [0.5d0], [0.6d0], position, velocity, state)
-        if (state /= INITIAL_DISCONNECTED) error stop "missing floating base"
+        if (state /= SOLVE_DISCONNECTED) error stop "missing floating base"
         call linkage_assembly%initialize(bars(:1), [joint ::], [rigid_pose ::], zero)
-        call initialize_planar_state(linkage_assembly, linkage_model, [real(real64) ::], &
+        call solver%assemble(linkage_assembly, linkage_model, [real(real64) ::], &
             [integer ::], [real(real64) ::], [real(real64) ::], &
             position, velocity, state, bases=base)
-        if (state /= INITIAL_SUCCESS) error stop "free planar body initialization"
+        if (state /= SOLVE_SUCCESS) error stop "free planar body initialization"
         call check_close("free planar base velocity", velocity, &
             [0.2d0-0.4d0*arm(2),-0.1d0+0.4d0*arm(1),0.4d0], 1.0d-10)
     end subroutine
 
     subroutine check_driven()
         type(rigid_body) :: rotor(1)
-        type(force_element) :: drive(1)
+        type(motion_constraint) :: drive(1)
         type(mechanism) :: driven
         type(planar_mechanism) :: driven_model
         type(linkage_results) :: samples
@@ -203,13 +204,13 @@ contains
 
         rotor(1)%frames = [rigid_pose()]
         drive(1)%hinge = 1
-        drive(1)%motion => profile
+        drive(1)%profile => profile
         call driven%initialize(rotor, [joint(revolute_joint,0,1)], &
-            [rigid_pose()], [0.0d0,0.0d0,0.0d0], drive)
-        call initialize_planar_state(driven, driven_model, [0.25d0], &
+            [rigid_pose()], [0.0d0,0.0d0,0.0d0], motions=drive)
+        call solver%assemble(driven, driven_model, [0.25d0], &
             [integer ::], [real(real64) ::], [real(real64) ::], &
             position, velocity, state, time=0.25d0)
-        if (state /= INITIAL_SUCCESS) error stop "driven initialization"
+        if (state /= SOLVE_SUCCESS) error stop "driven initialization"
         call check_close("driven position and speed", &
             [position(3),velocity(3)], [0.3d0,0.4d0], 1.0d-10)
         times = [0.25d0,0.3d0,0.35d0]
@@ -270,10 +271,10 @@ contains
         rotor(1)%frames = [rigid_pose()]
         call rotor_assembly%initialize(rotor, [joint(revolute_joint,0,1)], &
             [rigid_pose()], [0.0d0,0.0d0,0.0d0], &
-            [force_element(hinge=1,stiffness=4.0d0)])
-        call initialize_planar_state(rotor_assembly, rotor_model, [1.0d0], &
+            [force_element(hinge=1,law=linear_spring(stiffness=4.0d0))])
+        call solver%assemble(rotor_assembly, rotor_model, [1.0d0], &
             [1], [1.0d0], [0.0d0], position, velocity, state)
-        if (state /= INITIAL_SUCCESS) error stop "README initialization"
+        if (state /= SOLVE_SUCCESS) error stop "README initialization"
         call solve_linkage(rotor_model, [0.0d0,0.5d0,1.0d0], &
             position, velocity, samples, code)
         if (code%code /= SOLVE_SUCCESS) error stop "README solve"
@@ -316,9 +317,9 @@ contains
         edges(7) = joint(revolute_joint,5,2,2,3)
         call linkage_assembly%initialize(bars, edges, supports, 0*x)
         angles = [0.0d0,pi/3,pi/3,-2*pi/3,pi/2,phi-pi/2,pi/3-phi]
-        call initialize_planar_state(linkage_assembly, linkage_model, angles, &
+        call solver%assemble(linkage_assembly, linkage_model, angles, &
             [1], [0.1d0], [0.4d0], position, velocity, state)
-        if (state /= INITIAL_SUCCESS) error stop "Watt initialization"
+        if (state /= SOLVE_SUCCESS) error stop "Watt initialization"
         call linkage_model%constraints(position, residual)
         call linkage_model%jacobian(position, gradient)
         call check_close("Watt closure", residual, 0.0d0*residual, 1.0d-10)
@@ -352,9 +353,9 @@ contains
             quaternion(-0.2d0,z)*quaternion(pi,x))]
         call rotor_assembly%initialize(rotor, [joint(revolute_joint,0,1)], &
             support, zero)
-        call initialize_planar_state(rotor_assembly, rotor_model, [0.6d0], &
+        call solver%assemble(rotor_assembly, rotor_model, [0.6d0], &
             [1], [0.6d0], [0.2d0], position, velocity, state)
-        if (state /= INITIAL_SUCCESS) error stop "attachment frame initialization"
+        if (state /= SOLVE_SUCCESS) error stop "attachment frame initialization"
         call check_close("negative axis rate", velocity(3:3), [-0.2d0], 1.0d-10)
         call solve_linkage(rotor_model, [0.0d0,0.01d0,0.02d0], &
             position, velocity, samples, code)
@@ -384,10 +385,10 @@ contains
         edges(4) = joint(revolute_joint,3,0,1,2)
         call linkage_assembly%initialize(bars, edges, supports, &
             [0.0d0,0.0d0,0.0d0])
-        call initialize_planar_state(linkage_assembly, linkage_model, &
+        call solver%assemble(linkage_assembly, linkage_model, &
             [0.0d0,0.0d0,0.0d0,0.0d0], [1], [0.0d0], [0.1d0], &
             position, velocity, state)
-        if (state /= INITIAL_SINGULAR .or. allocated(position) .or. &
+        if (state /= SOLVE_SINGULAR .or. allocated(position) .or. &
             allocated(velocity)) error stop "singularity not reported"
     end subroutine
 end program

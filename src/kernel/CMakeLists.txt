@@ -1,7 +1,12 @@
+add_subdirectory(kinematics)
+add_subdirectory(core)
+add_subdirectory(dynamics)
+add_subdirectory(solvers)
+
 set(LINKAGE_KERNEL_SOURCES
-    ${CMAKE_CURRENT_SOURCE_DIR}/linkage_rigid_body.f90
-    ${CMAKE_CURRENT_SOURCE_DIR}/linkage_joints.f90
-    ${CMAKE_CURRENT_SOURCE_DIR}/linkage_mechanism.f90
-    ${CMAKE_CURRENT_SOURCE_DIR}/linkage_planar.f90
+    ${LINKAGE_KINEMATICS_SOURCES}
+    ${LINKAGE_CORE_SOURCES}
+    ${LINKAGE_DYNAMICS_SOURCES}
+    ${LINKAGE_SOLVER_SOURCES}
     PARENT_SCOPE
 )

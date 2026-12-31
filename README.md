@@ -37,13 +37,15 @@ connecting bodies to each other or to ground. The model identifies joints
 that close loops. A closed graph does not guarantee independent equations:
 avoid redundant constraints and check for singular configurations.
 
-- **Planar (2D):** Motion is in the xy plane with revolute pins about z.
-  Use this reduction for pin-jointed mechanisms such as four-bars. It
-  supports both position closure and time integration.
+- **Robotics:** Describe a fixed-base serial chain with
+  [standard or modified Denavit-Hartenberg parameters](src/application/robotics/README.md),
+  compute tool poses, and build a physical mechanism for dynamics.
+- **Planar (2D):** Motion is in the xy plane with revolute pins about z and
+  prismatic sliders along an in-plane axis. Use this reduction for four-bars
+  and slider-cranks. It supports position closure and time integration.
 - **Spatial (3D):** Use fixed, revolute, prismatic, cylindrical, universal,
   spherical or planar joints. A planar *joint* allows two translations and
-  one rotation in a spatial model. It does not select the 2D solver. For
-  example, use a spatial prismatic joint for a slider. See the
+  one rotation in a spatial model. It does not select the 2D solver. See the
   [local axes and allowed motions](src/kernel/README.md#joint-conventions).
 
 ### Loads, motors and prescribed motion
@@ -54,17 +56,22 @@ rotation; prescribe rotation to calculate the required torque.
 | Input | How to define it |
 | --- | --- |
 | Gravity | Supply a world acceleration vector, e.g. `[0.0d0,-9.81d0,0.0d0]`. |
-| Linear spring, damper or motor | Connect two attachment frames on different bodies, including ground. Force acts along the line between their origins. |
+| Linear spring, damper or motor | Connect two attachment frames, or mount on a prismatic joint with `joint_id`. |
 | Torsional spring, damper or rotary motor | Set `hinge` to the index of a revolute joint. Torque acts about its local z axis. |
-| Constant or controlled effort | Set `motor` for a constant force or torque. Add a `command(t,position,speed)` callback for a time history or feedback law. |
-| Prescribed motion | Set `motion` to a function of time returning `[position,speed,acceleration]` for a frame separation or revolute angle. |
+| Constant or controlled effort | Use an `effort_motor` law; set its `command(t,position,speed)` callback for a time history or feedback law. |
+| Compliant joint stops | Attach a `compliant_stop` to a revolute or prismatic joint, with separate elements for the lower and upper stops. |
+| Prescribed motion | Supply a `motion_constraint` with a `profile` returning `[position,speed,acceleration]` for a frame separation, revolute angle or signed prismatic translation. |
 
-Combine spring, damper and motor terms in one `force_element`, or use
-separate elements to inspect each contribution. A prescribed drive must
-be a separate element. The [force law and feedback example](src/dynamics/README.md#force-elements)
-and [prescribed drive example](src/solvers/README.md#prescribed-motion)
+Use separate elements on the same mount for spring, damper and motor terms.
+The [force law and feedback example](src/kernel/dynamics/README.md#force-elements)
+and [prescribed drive example](src/kernel/solvers/README.md#prescribed-motion)
 show both approaches. The [compliant arm](#two-link-arm-with-a-driven-shoulder-and-a-spring-damped-elbow)
 uses a smooth quintic move followed by a hold.
+
+Joint stops have finite stiffness and damping, so penetration is expected;
+they are not hard constraints. Spatial revolute stops use a principal-angle
+branch and cannot track multiple turns. See
+[stop definitions and limitations](src/kernel/dynamics/README.md#compliant-joint-stops).
 
 ## Your first simulation
 
@@ -88,17 +95,19 @@ program rotor
     type(planar_mechanism) :: model
     type(linkage_results) :: history
     type(linkage_solve_status) :: result
+    type(linkage_newton_solver) :: solver
     real(real64), allocatable :: q(:), v(:)
     integer :: status
 
     ! Pin the mass center to ground. Joint 1 has a 4 N m/rad spring.
     body(1)%frames = [rigid_pose()]
     call assembly%initialize(body, [joint(revolute_joint,0,1)], &
-        [rigid_pose()], zero, [force_element(hinge=1, stiffness=4.0d0)])
+        [rigid_pose()], zero, &
+        [force_element(hinge=1, law=linear_spring(stiffness=4.0d0))])
     ! One joint: release at 1 radian with zero speed.
-    call initialize_planar_state(assembly, model, [1.0d0], [1], &
+    call solver%assemble(assembly, model, [1.0d0], [1], &
         [1.0d0], [0.0d0], q, v, status)
-    if (status /= INITIAL_SUCCESS) error stop "initialization failed"
+    if (status /= SOLVE_SUCCESS) error stop "initialization failed"
     call solve_linkage(model, [0.0d0,0.5d0,1.0d0], q, v, history, result)
     if (result%code /= SOLVE_SUCCESS) then
         print *, "Solve status and backend code:", result%code, result%backend_code
@@ -112,10 +121,10 @@ end program
 The first line prints times `0.0, 0.5, 1.0` seconds. The second prints
 angles of approximately `1.0000, 0.5403, -0.4161` radians. The negative
 angle means the rotor has swung past equilibrium. The exact angle here
-is `cos(2*t)`. `solve_linkage` uses adaptive BDF by default. It checks
+is $\cos(2t)$. `solve_linkage` uses adaptive BDF by default. It checks
 the initial state and computes the required multipliers. For fixed-step
 variational integration and additional options, see the
-[simple solver guide](src/solvers/README.md#simple-solver-and-joint-space-initialization).
+[simple solver guide](src/kernel/solvers/README.md#simple-solver-and-joint-space-initialization).
 
 ## Architecture and API
 
@@ -128,8 +137,8 @@ assemble matrices or implement joint equations to get started.
 | --- | --- | --- |
 | 1. Describe the hardware | `rigid_body`, `rigid_pose`, `joint`, `force_element` | Set mass properties, attachment frames, connections and loads. |
 | 2. Assemble it | `mechanism%initialize` | Copy the physical definition, including ground frames and gravity, and identify loops. |
-| 3. Prepare the state | `initialize_planar_state`, `initialize_spatial_state` | Build a model and obtain consistent positions and rates from joint-space inputs, with an explicit base pose and velocity for floating components. |
-| 4. Advance time | `solve_linkage` | Return mechanical history and solver statistics. The [solver guide](src/solvers/README.md) also shows advanced solver configuration. |
+| 3. Prepare the state | `nonlinear_solver%assemble`, for example `linkage_newton_solver` | Build a model and obtain consistent positions and rates from joint-space inputs, with an explicit base pose and velocity for floating components. |
+| 4. Advance time | `solve_linkage` | Return mechanical history and solver statistics. The [solver guide](src/kernel/solvers/README.md) also shows advanced solver configuration. |
 | 5. Ask physical questions | `linkage_results` | Query positions, velocities, accelerations, forces, moments, energy and constraint errors by body, joint or element ID. |
 
 ### Conventions to know before changing the example
@@ -141,7 +150,7 @@ assemble matrices or implement joint equations to get started.
   ground attachments are in world coordinates. Specify inertia about the
   mass center. Use radians and consistent units, for example meters,
   kilograms and seconds. See [frames and joints](src/kernel/README.md)
-  and [rotations and quaternions](src/kinematics/README.md).
+  and [rotations and quaternions](src/kernel/kinematics/README.md).
 - **Initial state:** The joint-space initializers can construct `q` and `v`
   from joint coordinates and speeds. When supplying body states directly, give
   positions and rates in body order. Each planar body contributes
@@ -149,13 +158,13 @@ assemble matrices or implement joint equations to get started.
   spatial body contributes `[x_cm,y_cm,z_cm,qw,qx,qy,qz]` and matching
   rates, **not** three angular velocities. Start with closed joints,
   unit quaternions and rates consistent with the constraints and drives.
-  See [spatial initialization](src/solvers/README.md#spatial-dynamics).
+  See [spatial initialization](src/kernel/solvers/README.md#spatial-dynamics).
 - **Results:** Each row is a requested output time. Try
   `history%body_position(1)`, `history%joint_force_history(1)` or
   `history%element_effort(1)`. A joint reaction defaults to the load
   on body B at the attachment in world axes. Use `on_a=.true.` for the
   other side. Actuator effort is separate from the ideal bearing load.
-  See the [results query table](src/solvers/README.md#mechanical-results).
+  See the [results query table](src/kernel/solvers/README.md#mechanical-results).
 - **Ownership:** Reinitialize the assembly and analysis model after
   changing their inputs. Keep callbacks and the data they refer to alive
   while using the model or querying results.
@@ -179,6 +188,7 @@ are needed when CMake fetches missing dependencies.
 | [LINALG](https://github.com/jchristopherson/linalg) | Linear algebra and sparse matrices | CMake requests 4.2.1, otherwise fetches `v4.2.1`. LINALG locates BLAS, LAPACK and ARPACK-NG or fetches reference implementations. |
 | [autodiff](https://github.com/jchristopherson/autodiff) | Derivatives of spatial constraints | CMake requests 1.1, otherwise fetches `main`. |
 | [DIFFEQ](https://github.com/jchristopherson/diffeq) | Differential-algebraic equation (DAE) integration and numerical results | CMake requests 3.7.0, otherwise fetches `v3.7.0`. Rebuild dependent binaries when upgrading from 3.6.x. |
+| [nonlin](https://github.com/jchristopherson/nonlin) | Nonlinear equation solving | CMake requests 3.3.0, otherwise fetches `v3.3.0`. |
 | [FPLOT](https://github.com/jchristopherson/fplot) and [Gnuplot](https://gnuplot.info/) | Example plots only | CMake requests FPLOT 1.11 or fetches `v1.12.0`. Install Gnuplot separately with PNG support. |
 
 ### Build from source
@@ -266,14 +276,15 @@ and [thread scaling measurements](benchmarks/baseline.md#independent-simulations
 
 ## Choosing a solver
 
-**If you know the input motion and only need planar positions**, use
-`planar_mechanism%solve_configuration`. This damped Newton solver holds
-the specified coordinates fixed and solves for the remaining coordinates
-that close the linkage. Use the previous solution as the next starting
-guess to follow the same assembly branch, as in the
+**If you know the input motion and only need positions**, use a
+[nonlinear solver](src/kernel/solvers/README.md#nonlinear-solvers), such
+as `linkage_newton_solver%solve`. It holds the specified coordinates fixed
+and solves for the remaining coordinates that close a planar or spatial
+linkage. Use the previous solution as the next starting guess to follow
+the same assembly branch, as in the
 [four-bar sweep](#planar-four-bar-linkage). It does not compute forces.
 If you need the torque required to produce a known motion, use
-[prescribed motion](src/solvers/README.md#prescribed-motion) with a
+[prescribed motion](src/kernel/solvers/README.md#prescribed-motion) with a
 dynamic solver instead.
 
 **For dynamics, start with `bdf` if you are unsure.** All five integrators
@@ -287,6 +298,17 @@ DIFFEQ methods. The last uses a fixed step chosen by the user.
 | `kennedy_carpenter_4` | Fourth-order, diagonally implicit Runge–Kutta | A good choice for short transients or simulations that restart frequently. It needs no multistep history. The [compliant arm](examples/compliant_arm.f90) uses it to capture braking and elbow oscillations. |
 | `kennedy_carpenter_5` | Fifth-order, diagonally implicit Runge–Kutta | Try this for smooth motion at tight tolerances. It uses more stages than the fourth-order method, so compare cost at the accuracy you need. |
 | `variational_integrator` | Second-order, fixed-step constrained integration | Choose this for long, lightly damped or conservative motion when you want to study energy and momentum over many cycles. Resolve the fastest motion with a sufficiently small step and check for accumulated phase error. |
+
+**Joint stops:** KC4 and dense Rosenbrock are worth comparing with BDF for
+short stop transients; select tolerances and maximum steps by convergence,
+not by solver name. The fixed-step variational solver also supports stops,
+but a stiff stop can require far smaller steps than free motion. It does not
+automatically detect contact or refine steps, and its implicit damping does
+not make the elastic position update unconditionally stable. Compare
+penetration, rebound and stop loads under refinement and use sufficiently
+dense output: sampled peaks can miss the true peak. Our
+[four-case stop comparison](benchmarks/README.md#joint-stop-comparison)
+is illustrative, not evidence of general solver superiority.
 
 ### Setting up and checking a solve
 
@@ -302,13 +324,17 @@ Installing a custom linear solver does not remove these restrictions.
   GGL formulation has a singular mass matrix, so explicit Runge–Kutta
   methods and `adams` are not suitable. To switch between the four adaptive
   methods, change the imported solver type and its declaration, not the
-  mechanism. See the [planar](src/solvers/README.md#planar-dynamics) and
-  [spatial](src/solvers/README.md#spatial-dynamics) examples.
+  mechanism.   See the [planar](src/kernel/solvers/README.md#planar-dynamics) and
+  [spatial](src/kernel/solvers/README.md#spatial-dynamics) examples.
 - **Variational:** Pass the model and consistent `[q,v]` directly to
   `solve`. Use [uniform output times](#fixed-steps-with-a-coarser-output-grid)
   and increase `substeps` to refine the solution. The Newton tolerance
   controls how closely each step satisfies its equations, not the accuracy
   of the trajectory.
+- **Check the design:** `constraint_analysis` reports the rank, mobility and
+  redundant joints of a model, and `get_last_estimate` recovers the
+  coordinates of a failed solve. See
+  [constraint diagnostics](src/kernel/solvers/README.md#constraint-diagnostics).
 - **Either approach:** Repeat the solve with tighter adaptive tolerances
   or twice as many fixed substeps. Compare the quantities that matter at
   matching times, such as peak joint loads or the timing of a swing.
@@ -320,7 +346,7 @@ See the [five-integrator timing comparison](benchmarks/baseline.md#five-integrat
 for a wide hub and a narrow chain at the same sampled accuracy target.
 
 **BDF:** For long planar or spatial chains, try the opt-in
-[sparse BDF adapter](src/solvers/README.md#sparse-bdf). It groups Jacobian
+[sparse BDF adapter](src/kernel/solvers/README.md#sparse-bdf). It groups Jacobian
 evaluations by connectivity and reorders the Newton system. In the
 [BDF comparison](benchmarks/baseline.md#bdf-dense-and-sparse-newton-solves),
 it was 3.08 times as fast as dense BDF on a 24-link planar chain and
@@ -337,7 +363,7 @@ On the [benchmark host](benchmarks/baseline.md), a 128-link planar chain
 took 33 ms instead of 261 ms, including instantaneous loads. For parameter
 sweeps, four independent OpenMP workers delivered about three times the
 throughput of one. Four BLAS threads did **not** improve a single banded
-trajectory. See [profiling a solve](src/solvers/README.md#linear-solvers-and-profiling)
+trajectory. See [profiling a solve](src/kernel/solvers/README.md#linear-solvers-and-profiling)
 and [running the benchmarks](benchmarks/README.md) to check your model.
 
 ## Examples
@@ -347,6 +373,7 @@ and [running the benchmarks](benchmarks/README.md) to check your model.
 | [Watt six-bar](#watt-six-bar-linkage) | Initialize a two-loop mechanism in joint space and solve with the simple interface. |
 | [Stewart platform](#stewart-platform) | Drive six linear actuators and observe the platform's six-component motion. |
 | [Planar four-bar](#planar-four-bar-linkage) | Follow one assembly branch through a crank revolution and plot the coupler path. |
+| [Planar slider-crank](#planar-slider-crank) | Close a mixed revolute-prismatic loop and plot slider position through one revolution. |
 | [Conical pendulum](#spatial-conical-pendulum) | Recover the support force of a spherical joint in three dimensions. |
 | [Compliant arm](#two-link-arm-with-a-driven-shoulder-and-a-spring-damped-elbow) | Separate drive torque, spring torque, damping and bearing loads. |
 | [Pendulum solver comparison](#one-pendulum-two-integrators-bdf-and-variational) | Solve one model twice and distinguish phase error from constraint drift. |
@@ -381,7 +408,7 @@ pairs (1, 2), (3, 4), and (5, 6). Actuator numbers match the plots.
 
 ![Stewart platform attachment layout and initial geometry](examples/images/stewart_platform.svg)
 
-Each actuator follows `L(t) = L0 + 0.01*(1 - cos(2*pi*f*t))` m, with
+Each actuator follows $L(t) = L_0 + 0.01(1 - \cos(2\pi f t))$ m, with
 frequencies of 0.11, 0.14, 0.18, 0.22, 0.26 and 0.30 Hz, respectively.
 The profiles start at rest and have a 20 mm peak-to-peak stroke. Over
 20 seconds they produce motion in all six coordinates. The example checks
@@ -450,9 +477,9 @@ passes through the bottom twice per cycle, so the force peaks twice.
 #### Where the solutions differ
 
 Both histories expose the same queries. For example, the signed angle
-difference in degrees is
-`(vi_history%joint_angle(1) - bdf_history%joint_angle(1))*180/pi`.
-The example checks that the stored times match before subtracting.
+difference in degrees is $(\theta_{\mathrm{VI}}-\theta_{\mathrm{BDF}})180/\pi$,
+using `joint_angle(1)` from each history. The example checks that the stored
+times match before subtracting.
 
 ![Variational minus BDF at matching times for angle, angular velocity and vertical pivot force](examples/images/solver_differences.png)
 
@@ -464,16 +491,16 @@ leaves the rod free to rotate. Two solutions can satisfy the pin constraints
 and still reach the bottom at slightly different times.
 
 The BDF run uses DIFFEQ's stabilized index-1 formulation inspired by
-Gear–Gupta–Leimkuhler (GGL). For this fixed pivot, let `g(q)` be the
-two-component pin separation, `G` its coordinate Jacobian, and `v` the
+Gear–Gupta–Leimkuhler (GGL). For this fixed pivot, let $g(q)$ be the
+two-component pin separation, $G$ its coordinate Jacobian, and $v$ the
 physical velocity vector. Rather than projecting each output sample onto
-`g = 0` and `Gv = 0`, this formulation imposes evolution equations for
+$g = 0$ and $Gv = 0$, this formulation imposes evolution equations for
 the residuals:
 
-```text
-d(g)/dt  = -alpha * g
-d(Gv)/dt = -beta  * Gv
-```
+$$
+\frac{d g}{dt} = -\alpha g, \qquad
+\frac{d(Gv)}{dt} = -\beta Gv.
+$$
 
 With positive gains, these equations damp **constraint violations**, not
 the pendulum's physical swing. Consistent initial data stay consistent in
@@ -531,7 +558,7 @@ call history%initialize(model, solver%get_ode_results())
 print *, maxval(history%constraint_error(), dim=1)
 ```
 
-The [solver guide](src/solvers/README.md#fixed-step-variational-integration)
+The [solver guide](src/kernel/solvers/README.md#fixed-step-variational-integration)
 includes a complete torsional oscillator and explains step-size selection.
 
 ### Two-link arm with a driven shoulder and a spring-damped elbow
@@ -544,9 +571,9 @@ holds that angle for three seconds. The elbow has no motor.
 
 ![Top view of the arm showing the fixed shoulder, relative elbow angle, spring and damper, tool point, and dashed starting position](examples/images/arm_layout.svg)
 
-The shoulder angle θ₁ is measured from +x. The elbow angle θ₂ is measured
+The shoulder angle $\theta_1$ is measured from +x. The elbow angle $\theta_2$ is measured
 from the extension of the first link, so the second link points along
-θ₁ + θ₂. Counterclockwise rotation is positive. The spring is relaxed when
+$\theta_1 + \theta_2$. Counterclockwise rotation is positive. The spring is relaxed when
 the links are straight, and the damper resists their relative rotation.
 
 The `sweep` callback supplies the shoulder angle, speed and acceleration.
@@ -555,17 +582,18 @@ ends of the move. Defining the spring and damper separately lets us inspect
 each torque after integration:
 
 ```fortran
-elements(1)%hinge = 1
-elements(1)%motion => sweep
-elements(2) = force_element(hinge=2, stiffness=10.0d0)
-elements(3) = force_element(hinge=2, damping=0.9d0)
-call assembly%initialize(bodies, pins, [rigid_pose()], 0.0d0*x, elements)
+drive_motion(1)%hinge = 1
+drive_motion(1)%profile => sweep
+elements(1) = force_element(hinge=2, law=linear_spring(stiffness=10.0d0))
+elements(2) = force_element(hinge=2, law=viscous_damper(damping=0.9d0))
+call assembly%initialize(bodies, pins, [rigid_pose()], 0.0d0*x, &
+    elements, drive_motion)
 call model%initialize(assembly)
 
 ! After solving the DAE and initializing the results container:
-drive = history%element_effort(1)
-spring = history%element_effort(2)
-damper = history%element_effort(3)
+drive = history%element_effort(3)
+spring = history%element_effort(1)
+damper = history%element_effort(2)
 base = history%joint_force_history(1)
 pin = history%joint_force_history(2)
 ```
@@ -608,15 +636,17 @@ For example, this motor supplies 2 N·m against a torsional spring and damper
 at revolute joint 1. The spring is relaxed at zero relative angle.
 
 ```fortran
-type(force_element) :: drive
+type(force_element) :: loads(3)
 
-drive = force_element(hinge=1, motor=2.0d0, stiffness=3.0d0, damping=0.2d0)
-call assembly%initialize(bodies, joints, ground, gravity, elements=[drive])
+loads(1) = force_element(hinge=1, law=effort_motor(motor=2.0d0))
+loads(2) = force_element(hinge=1, law=linear_spring(stiffness=3.0d0))
+loads(3) = force_element(hinge=1, law=viscous_damper(damping=0.2d0))
+call assembly%initialize(bodies, joints, ground, gravity, elements=loads)
 call model%initialize(assembly)
 ```
 
 If the rotation is known instead, prescribe its time history and solve for
-the required torque. The [driven rotor example](src/solvers/README.md#prescribed-motion)
+the required torque. The [driven rotor example](src/kernel/solvers/README.md#prescribed-motion)
 demonstrates how to recover that torque separately from the bearing loads.
 
 ### Spatial conical pendulum
@@ -624,12 +654,20 @@ demonstrates how to recover that torque separately from the bearing loads.
 The [conical pendulum example](examples/conical_pendulum.f90) suspends a
 1 kg rigid body from a spherical joint at the origin. Its mass center starts
 at (0.6, 0, -0.8) m, one meter from the pivot. The body has a central moment
-of inertia of 1 kg·m² about each principal axis. With gravity set to 6.4 m/s²
+of inertia of 1 kg·m² about each principal axis. With gravity set to 9.81 m/s²
 along −z, an initial velocity of 1.2 m/s along +y and no spin about the
-pivot-to-center line produce steady precession. No motor drives the motion.
+pivot-to-center line, the body precesses while its inclination oscillates.
+No motor drives the motion.
 
-After [initializing the spatial DAE](src/solvers/README.md#spatial-dynamics),
-the example integrates two revolutions with DIFFEQ's BDF solver. Ground is
+![Initial spatial pendulum geometry, world axes, gravity and initial velocity](examples/images/conical_pendulum_layout.svg)
+
+The inclination is measured from the downward vertical; azimuth is measured
+in the horizontal plane from +x toward +y. Initially they are approximately
+36.9° and 0°, respectively. The line in the diagram indicates the
+pivot-to-center direction, not a modeled rod.
+
+After [initializing the spatial DAE](src/kernel/solvers/README.md#spatial-dynamics),
+the example integrates for $2\pi$ seconds with DIFFEQ's BDF solver. Ground is
 side A of the joint, so `on_a=.true.` selects the force **on the support**
 in world axes:
 
@@ -640,14 +678,14 @@ call history%initialize(model, solver%get_ode_results())
 force = history%joint_force_history(1, on_a=.true.)
 ```
 
+![Inclination and unwrapped azimuth of the pendulum](examples/images/pendulum_angles.png)
 ![World x, y and z components of the force on the pendulum support](examples/images/pendulum_reactions.png)
 
-The mass center traces a horizontal circle of radius 0.6 m at 2 rad/s.
-The horizontal components peak at 2.4 N a quarter turn apart. Together they
-form a rotating outward load equal and opposite to the centripetal force on
-the body. The vertical load stays at −6.4 N because the mass center does not
-accelerate vertically. The ideal spherical joint transmits no moment at the
-pivot.
+The inclination varies between approximately 29.6° and 36.9°, while the
+azimuth advances by more than two revolutions. The horizontal support loads
+rotate with the motion, and the vertical load varies from about −10.4 N to
+−9.2 N as the mass center accelerates vertically. The ideal spherical joint
+transmits no moment at the pivot.
 
 ### Planar four-bar linkage
 
@@ -673,8 +711,8 @@ crank rotation. Each solution becomes the starting estimate for the next:
 do i = 1, n
     time(i) = period * (i - 1) / (n - 1)
     q(3) = 2.0d0 * pi * time(i) / period
-    call model%solve_configuration(q, free, 1.0d-12, 30, status)
-    if (status /= PLANAR_SOLVE_SUCCESS) error stop "Four-bar closure failed"
+    call solver%solve(model, q, free, status)
+    if (status /= SOLVE_SUCCESS) error stop "Four-bar closure failed"
     point(i,:) = q(4:5)
 end do
 ```
@@ -695,6 +733,29 @@ orientation one turn later. Leaving the angles unwrapped shows that motion
 without a discontinuity. The other two joints reverse direction and return
 to their initial angles.
 
+### Planar slider-crank
+
+The [slider-crank example](examples/planar_slider_crank.f90) connects a
+1 m crank and a 2 m connecting rod to a slider on a horizontal guide. Three
+revolute joints and one prismatic joint form the closed loop. The diagram
+shows the configuration at a crank angle of 45 degrees.
+
+![Slider-crank with a one-meter crank, two-meter connecting rod, and horizontal slider guide](examples/images/slider_crank_layout.svg)
+
+The example specifies the crank angle and solves for the remaining body
+coordinates at 5-degree intervals, reusing each solution as the next guess.
+This is a kinematic sweep, not a dynamic simulation. For this assembly
+branch, the slider's position is
+
+$$
+x(\theta) = \cos\theta + \sqrt{4-\sin^2\theta}\quad\mathrm{m}.
+$$
+
+![Slider position falls from three meters to one meter and returns over a full revolution](examples/images/slider_crank.png)
+
+The slider moves from 3 m to 1 m and back as the crank makes one revolution.
+The example checks every computed position against the equation above.
+
 ### Reproducing the plots
 
 Install [Gnuplot](https://gnuplot.info/) with PNG support and put `gnuplot`
@@ -705,12 +766,13 @@ using a single-configuration generator such as Ninja:
 
 ```sh
 cmake -S . -B build -G Ninja -DBUILD_LINKAGE_EXAMPLES=ON
-cmake --build build --target solver_comparison compliant_arm conical_pendulum planar_four_bar watt_linkage stewart_platform
+cmake --build build --target solver_comparison compliant_arm conical_pendulum planar_four_bar planar_slider_crank watt_linkage stewart_platform
 cd examples/images
 ../../build/examples/solver_comparison
 ../../build/examples/compliant_arm
 ../../build/examples/conical_pendulum
 ../../build/examples/planar_four_bar
+../../build/examples/planar_slider_crank
 ../../build/examples/watt_linkage
 ../../build/examples/stewart_platform
 ```
@@ -721,3 +783,4 @@ produces `solver_comparison.png` and `solver_differences.png`. The arm produces
 the executables have the `.exe` extension. The Watt example produces
 `watt_angles.png` and `watt_path.png`.
 The Stewart example produces `stewart_motion.png` and `stewart_actuators.png`.
+The slider-crank example produces `slider_crank.png`.

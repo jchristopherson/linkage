@@ -25,18 +25,19 @@ program stewart_platform
         CLR_PURPLE, CLR_TEAL, CLR_NAVY]
     type(rigid_body) :: platform(1)
     type(rigid_pose) :: ground(6)
-    type(force_element) :: legs(6)
+    type(motion_constraint) :: legs(6)
     type(floating_base_state) :: base(1)
     type(mechanism) :: assembly
     type(spatial_mechanism) :: model
     type(linkage_results) :: history
     type(linkage_solve_status) :: result
+    type(linkage_newton_solver) :: solver
     type(quaternion) :: orientation
     type(multiplot) :: motion_plot, leg_plot
     type(plot_2d), target :: motion_panel(6), leg_panel(6)
     real(real64), allocatable :: q(:), v(:)
     real(real64) :: time(n), pose(n,7), motion(n,6), length(n,6), drift(n,2)
-    real(real64) :: rotation(3,3), arm(3), direction(3), target(3), error
+    real(real64) :: arm(3), direction(3), target(3), error
     real(real64) :: jacobian(6,6), singular(6), work(128)
     real(real64) :: unused_u(1,1), unused_v(1,1), min_singular
     character(40) :: title
@@ -59,22 +60,22 @@ program stewart_platform
         legs(i)%frame_a = i
         legs(i)%frame_b = i
     end do
-    legs(1)%motion => drive1
-    legs(2)%motion => drive2
-    legs(3)%motion => drive3
-    legs(4)%motion => drive4
-    legs(5)%motion => drive5
-    legs(6)%motion => drive6
+    legs(1)%profile => drive1
+    legs(2)%profile => drive2
+    legs(3)%profile => drive3
+    legs(4)%profile => drive4
+    legs(5)%profile => drive5
+    legs(6)%profile => drive6
     call assembly%initialize(platform, [joint ::], ground, &
-        [0.0d0,0.0d0,-9.81d0], legs)
+        [0.0d0,0.0d0,-9.81d0], motions=legs)
 
     ! All profiles start at their nominal lengths with zero velocity.
     base(1)%body = 1
     base(1)%pose = rigid_pose([0.0d0,0.0d0,height])
-    call initialize_spatial_state(assembly, model, [real(real64) ::], &
+    call solver%assemble(assembly, model, [real(real64) ::], &
         [integer ::], [real(real64) ::], [real(real64) ::], &
         q, v, status, bases=base)
-    if (status /= INITIAL_SUCCESS) error stop "Stewart initialization failed"
+    if (status /= SOLVE_SUCCESS) error stop "Stewart initialization failed"
     time = [(20.0d0*(i-1)/(n-1), i=1,n)]
     call solve_linkage(model, time, q, v, history, result)
     if (result%code /= SOLVE_SUCCESS) then
@@ -93,12 +94,10 @@ program stewart_platform
     do i = 1, n
         orientation = quaternion(pose(i,4:7))
         call orientation%normalize()
-        rotation = orientation%to_matrix()
-        motion(i,4) = atan2(rotation(3,2),rotation(3,3))*180/pi
-        motion(i,5) = asin(max(-1.0d0,min(1.0d0,-rotation(3,1))))*180/pi
-        motion(i,6) = atan2(rotation(2,1),rotation(1,1))*180/pi
+        call orientation%to_roll_pitch_yaw(motion(i,4), motion(i,5), &
+            motion(i,6), deg = .true.)
         do j = 1, 6
-            arm = matmul(rotation,platform(1)%frames(j)%position)
+            arm = orientation%rotate(platform(1)%frames(j)%position)
             direction = pose(i,1:3) + arm - ground(j)%position
             length(i,j) = norm2(direction)
             direction = direction/length(i,j)

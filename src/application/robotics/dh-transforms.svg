@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="320" viewBox="0 0 1000 320" role="img" aria-labelledby="title description">
+  <title id="title">DH pose composition and physical body mapping</title>
+  <desc id="description">World to base to DH frames to tool, with body frames attached to each DH frame through optional poses. Arrows label the local-to-parent poses being composed from left to right.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#667d95"/></marker>
+    <marker id="bodyArrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#a65630"/></marker>
+  </defs>
+  <rect x="1" y="1" width="998" height="318" rx="14" fill="#fff" stroke="#d7dee8" stroke-width="2"/>
+  <text x="32" y="41" font-family="Segoe UI,Arial,sans-serif" font-size="22" font-weight="700" fill="#192b42">Pose composition: base to tool</text>
+  <text x="32" y="65" font-family="Segoe UI,Arial,sans-serif" font-size="14" fill="#52667c">Each arrow is a child pose in its parent; compose left to right.</text>
+  <g font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="600" text-anchor="middle">
+    <rect x="35" y="112" width="105" height="52" rx="8" fill="#eaf1f8" stroke="#b7c9dc"/><text x="87" y="144" fill="#244d72">World</text>
+    <rect x="205" y="112" width="105" height="52" rx="8" fill="#eaf1f8" stroke="#b7c9dc"/><text x="257" y="144" fill="#244d72">DH 0</text>
+    <rect x="375" y="112" width="105" height="52" rx="8" fill="#eaf1f8" stroke="#b7c9dc"/><text x="427" y="144" fill="#244d72">DH 1</text>
+    <rect x="545" y="112" width="105" height="52" rx="8" fill="#eaf1f8" stroke="#b7c9dc"/><text x="597" y="144" fill="#244d72">DH i</text>
+    <rect x="715" y="112" width="105" height="52" rx="8" fill="#eaf1f8" stroke="#b7c9dc"/><text x="767" y="144" fill="#244d72">DH n</text>
+    <rect x="865" y="112" width="105" height="52" rx="8" fill="#e8f4ec" stroke="#aad0b5"/><text x="917" y="144" fill="#316b43">Tool</text>
+    <rect x="545" y="226" width="105" height="52" rx="8" fill="#fbf0e9" stroke="#e1bda8"/><text x="597" y="258" fill="#8b4526">Body i</text>
+  </g>
+  <g stroke="#667d95" stroke-width="2.2" fill="none" marker-end="url(#arrow)">
+    <line x1="142" y1="138" x2="199" y2="138"/><line x1="312" y1="138" x2="369" y2="138"/>
+    <line x1="482" y1="138" x2="539" y2="138"/><line x1="652" y1="138" x2="709" y2="138"/>
+    <line x1="822" y1="138" x2="859" y2="138"/>
+  </g>
+  <line x1="597" y1="166" x2="597" y2="220" stroke="#a65630" stroke-width="2.2" marker-end="url(#bodyArrow)"/>
+  <g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#52667c">
+    <text x="170" y="104">base</text><text x="340" y="104">A₁(q₁)</text><text x="510" y="104">⋯</text><text x="680" y="104">⋯</text><text x="842" y="104">tool</text>
+  </g>
+  <text x="613" y="199" font-family="Segoe UI,Arial,sans-serif" font-size="13" fill="#8b4526">body_poses(i)</text>
+  <text x="32" y="299" font-family="Segoe UI,Arial,sans-serif" font-size="13" fill="#718399">forward returns the world poses of DH 1…n and the tool; body poses are used when building the mechanism.</text>
+</svg>

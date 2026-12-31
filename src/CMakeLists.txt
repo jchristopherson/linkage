@@ -1,15 +1,11 @@
 # Locate the sources
-add_subdirectory(kinematics)
 add_subdirectory(kernel)
-add_subdirectory(dynamics)
-add_subdirectory(solvers)
+add_subdirectory(application)
 
 set(dir ${CMAKE_CURRENT_SOURCE_DIR})
 set(LINKAGE_SOURCES
-    ${LINKAGE_KINEMATICS_SOURCES}
     ${LINKAGE_KERNEL_SOURCES}
-    ${LINKAGE_DYNAMICS_SOURCES}
-    ${LINKAGE_SOLVER_SOURCES}
+    ${LINKAGE_APPLICATION_SOURCES}
     ${dir}/linkage.f90
 )
 
@@ -24,6 +20,7 @@ target_link_libraries(
     linalg::linalg
     autodiff::autodiff
     diffeq::diffeq
+    nonlin::nonlin
     OpenMP::OpenMP_Fortran
 )
 if (CMAKE_Fortran_COMPILER_ID MATCHES "GNU|Clang|AppleClang")

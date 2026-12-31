@@ -9,7 +9,8 @@ program compliant_arm
     !! to swing, so the drive must supply torque even while stationary.
     use iso_fortran_env, only : real64
     use linkage, only : rigid_body, rigid_pose, mechanism, joint, &
-        revolute_joint, force_element, planar_mechanism, &
+        revolute_joint, force_element, linear_spring, viscous_damper, &
+        motion_constraint, planar_mechanism, &
         configure_planar_dae, linkage_results
     use diffeq, only : ggl_container, kennedy_carpenter_4, ode_callback_error
     use fplot_core, only : plot_2d, multiplot, color, GNUPLOT_TERMINAL_PNG, &
@@ -22,7 +23,8 @@ program compliant_arm
     real(real64), parameter :: x(3) = [1.0d0, 0.0d0, 0.0d0]
     type(rigid_body) :: bodies(2)
     type(joint) :: pins(2)
-    type(force_element) :: elements(3)
+    type(force_element) :: elements(2)
+    type(motion_constraint) :: drive_motion(1)
     type(mechanism) :: assembly
     type(planar_mechanism) :: model
     type(ggl_container) :: dae
@@ -62,20 +64,23 @@ program compliant_arm
     ! The hinge number indexes pins, not bodies. The solver calls sweep
     ! for the required angle, speed and acceleration at each trial time.
     ! The torque needed to follow that motion is an output of the solve.
-    elements(1)%hinge = 1
-    elements(1)%motion => sweep
+    drive_motion(1)%hinge = 1
+    drive_motion(1)%profile => sweep
 
     ! At the elbow, both elements act on the same relative angle. The
     ! spring pulls the links toward alignment (rest angle zero); the
     ! damper opposes relative rotation. Separate entries let us plot
     ! -k*angle and -c*speed independently. Units: N m/rad and N m s/rad.
-    elements(2) = force_element(hinge=2, stiffness=10.0d0)
-    elements(3) = force_element(hinge=2, damping=0.9d0)
+    elements(1) = force_element(hinge=2, &
+        law=linear_spring(stiffness=10.0d0))
+    elements(2) = force_element(hinge=2, &
+        law=viscous_damper(damping=0.9d0))
 
     ! The physical assembly has one ground frame at the origin and no
     ! in-plane gravity. Reduce it to planar equations, then give DIFFEQ
     ! the callbacks for the differential-algebraic equations (DAE).
-    call assembly%initialize(bodies, pins, [rigid_pose()], 0.0d0*x, elements)
+    call assembly%initialize(bodies, pins, [rigid_pose()], 0.0d0*x, &
+        elements, drive_motion)
     call model%initialize(assembly)
     call configure_planar_dae(model, dae)
 
@@ -134,9 +139,9 @@ program compliant_arm
 
     ! Element IDs follow the elements array. These are signed torques
     ! on side B, positive counterclockwise, not moments from the pins.
-    drive = history%element_effort(1)
-    spring = history%element_effort(2)
-    damper = history%element_effort(3)
+    drive = history%element_effort(3)
+    spring = history%element_effort(1)
+    damper = history%element_effort(2)
 
     ! Joint IDs follow the pins array. By default the force acts on B:
     ! link 1 at the shoulder and link 2 at the elbow. Columns 1 and 2

@@ -1,6 +1,6 @@
 # Integrator benchmarks
 
-[Measured results](baseline.md) | [Solver settings](../src/solvers/README.md#linear-solvers-and-profiling)
+[Measured results](baseline.md) | [Solver settings](../src/kernel/solvers/README.md#linear-solvers-and-profiling)
 
 The [benchmark program](variational_benchmark.f90) compares five integrators
 in `integrators` mode and three BDF paths in `bdf` mode.
@@ -49,7 +49,7 @@ uses every thread. Keep diagnostic logging off during timed runs.
 ## Comparing integrators
 
 `integrators` uses eight unit-mass, unit-inertia planar bodies with 1 m
-between pins. Link `i` starts at `0.7*(i-1)` radians from horizontal,
+between pins. Link $i$ starts at $0.7(i-1)$ radians from horizontal,
 encoded in its mounts. Pin the first link to ground. Attach the other
 seven to its tip for the wide hub, or each to its predecessor for the
 narrow chain. Release from rest under gravity of 9.81 m/s² along negative
@@ -59,7 +59,8 @@ Each solver returns times `0, 0.02, ..., 0.10` s. The reference uses
 256 variational substeps per interval. A 128-substep run must agree to
 within `1e-7`. This checks refinement, not agreement with an exact
 solution. For every sample and every component of `[q,v,lambda,mu]`,
-compute `abs(value-reference)/max(1,abs(reference))`. The maximum must
+compute $\lvert\mathrm{value}-\mathrm{reference}\rvert /
+\max(1,\lvert\mathrm{reference}\rvert)$. The maximum must
 not exceed `1e-5`. The unit floor uses the numerical SI values to avoid
 dividing by near-zero quantities. This checks instantaneous multipliers
 as well as motion, not accuracy between samples.
@@ -73,6 +74,62 @@ includes solver setup, initial multiplier recovery, integration and copying
 the result container. Model construction, reference runs, tuning, matrix
 conversion and checks are excluded. Operation profiling is off.
 
+## Joint-stop comparison
+
+The `joint_stop_benchmark` compares BDF, dense Rosenbrock, KC4 and the
+fixed-step variational solver on a unit-inertia planar rotor. It starts at
+zero angle with speed 1 rad/s and hits an upper stop at 0.1 rad. Four cases
+combine $k=10^4$ or $10^6$ N·m/rad with $c=0$ or $0.2\sqrt{kI}$, where
+$I=1$ kg·m². The latter is a damping coefficient, not a prescribed
+coefficient of restitution. Run the existing benchmark-enabled build:
+
+```powershell
+cmake --build build\performance --target joint_stop_benchmark
+$env:OMP_NUM_THREADS = "1"
+$env:MKL_NUM_THREADS = "1"
+& .\build\performance\benchmarks\joint_stop_benchmark.exe
+```
+
+The reference is KC4 with absolute and relative tolerances $10^{-11}$
+and maximum step $2.5\times10^{-5}$ s. It is checked against KC4 at twice
+that maximum step and against dense Rosenbrock at the reference settings;
+the benchmark stops if either sampled state difference exceeds $10^{-6}$.
+The undamped rotor also has an analytic trajectory covered by the element
+tests. This is not a proof of reference accuracy for other models.
+
+The adaptive comparisons use tolerances $10^{-6}$ and $10^{-9}$ with
+maximum step 0.002 s. The variational solver uses 1, 2, 4 and 8 substeps
+per output interval. All results are evaluated at 401 samples from 0 to
+0.2 s, spaced 0.0005 s apart. The program reports accepted and failed
+steps, elapsed time, maximum sampled angle, speed and effort differences
+from the reference, sampled penetration, sampled peak effort and its time,
+final mechanical energy, and maximum sampled position and velocity
+constraint residuals. The peak values and time are **sampled**, not true
+continuous maxima; reduce output spacing separately to assess that error.
+Elapsed times are single runs, not controlled performance measurements.
+
+For example, one single-threaded Windows run using gfortran 15.2.0,
+RelWithDebInfo and oneMKL produced these results for the stiffer, damped
+case ($k=10^6$, $c=200$). Errors are maximum absolute differences over
+the stated samples; the reference's sampled peak torque was about
+875.6 N·m and its final energy about 0.2878 J.
+
+| Method | Tolerance or substeps | Accepted steps | Sampled torque error (N·m) | Final energy (J) |
+| --- | ---: | ---: | ---: | ---: |
+| BDF | $10^{-6}$ | 175 | 0.070 | 0.2878 |
+| Rosenbrock | $10^{-6}$ | 141 | 0.0019 | 0.2878 |
+| KC4 | $10^{-6}$ | 122 | 0.140 | 0.2878 |
+| Variational | 1 | 400 | 58.37 | 0.3174 |
+| Variational | 8 | 3200 | 0.634 | 0.2881 |
+
+This example shows why constraint closure and successful steps alone do not
+establish impact accuracy. It does **not** rank the methods at equal
+accuracy or characterize spatial, closed-loop, multiple-stop or sustained
+contact problems. The variational method has no contact-aware refinement;
+its fixed step must resolve both free motion and the much shorter stop
+response. All integrators need convergence checks, including sensitivity
+to step settings and output sampling.
+
 ## Comparing BDF linear solvers
 
 `bdf` uses the same two planar releases and adds the 24-body planar and
@@ -83,7 +140,7 @@ checking that 64 and 128 agree within `1e-7`. Each backend gets one
 warm-up and five timed runs, rotating execution order.
 
 - `dense`: standard GGL adapter and DIFFEQ's dense BDF.
-- `direct`: [sparse BDF adapter](../src/solvers/README.md#sparse-bdf)
+- `direct`: [sparse BDF adapter](../src/kernel/solvers/README.md#sparse-bdf)
   with the custom solver cleared and `DIFFEQ_SPARSE_DIRECT` selected.
 - `graph`: the same sparse adapter with LINKAGE's custom pivoted LU.
 
@@ -94,7 +151,7 @@ either against `dense` measures the whole sparse path, not LU alone.
 ## Variational workload and checks
 
 Unit-mass bodies with identity inertia start at rest with alternating
-half-link offsets `(0.5, +/-0.25, 0)` m. The first end is fixed to ground
+half-link offsets $(0.5, \pm 0.25, 0)$ m. The first end is fixed to ground
 by a revolute (2D) or spherical (3D) joint. Loop cases also pin the far
 end. The zigzag avoids starting at a straight, singular closed pose.
 Gravity is 9.81 m/s² along negative y (2D) or negative z (3D).
@@ -116,7 +173,7 @@ millisecond OpenMP timer on the baseline host.
 The final five timing columns partition `other_step_ms` into inertia,
 constraints, applied forces, residuals and the remainder (updates, checks,
 workspace and timing overhead). See the
-[profile fields](../src/solvers/README.md#linear-solvers-and-profiling).
+[profile fields](../src/kernel/solvers/README.md#linear-solvers-and-profiling).
 
 `batch` first checks both methods against the serial reference. Each
 `workers=` line measures 12 independent unprofiled solves with separate
